@@ -1,0 +1,236 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Gemcut, one environment: the media bucket, MediaConvert's service role and the
+  Amplify Gen 3 environment role (full role-permissions mode). Deploy once per
+  environment as stack gemcut-<EnvName>, then run script/setup <EnvName>.
+
+Parameters:
+  EnvName:
+    Type: String
+    AllowedValues: [preview, production]
+    Description: The Amplify Gen 3 environment this stack serves.
+  AppName:
+    Type: String
+    Default: gemcut
+    AllowedPattern: "[a-z0-9-]+"
+    Description: The Amplify Gen 3 app name (as in amplify.jsonc).
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: >-
+      Origins allowed to upload to and read from the bucket from the browser
+      (for example https://gemcut.amplify.app). Leave empty until the
+      environment's address is known; the bucket then has no CORS rule.
+
+Conditions:
+  HasAllowedOrigins: !Not [!Equals [!Join ["", !Ref AllowedOrigins], ""]]
+
+Resources:
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${AppName}-${EnvName}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: ExpireOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            ExpiredObjectDeleteMarker: true
+      CorsConfiguration: !If
+        - HasAllowedOrigins
+        - CorsRules:
+            - AllowedMethods: [GET, PUT, HEAD]
+              AllowedOrigins: !Ref AllowedOrigins
+              AllowedHeaders: ["*"]
+              ExposedHeaders: [ETag]
+              MaxAge: 3000
+        - !Ref AWS::NoValue
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt MediaBucket.Arn
+              - !Sub "${MediaBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # MediaConvert takes this role on to read uploads and write playback copies,
+  # frames, audio and downloads, in this bucket only.
+  MediaConvertRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvName}-mediaconvert"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: mediaconvert.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: media-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadWriteMedia
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${MediaBucket.Arn}/*"
+              - Sid: ListMediaBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:GetBucketLocation
+                Resource: !GetAtt MediaBucket.Arn
+
+  # The Amplify Gen 3 environment role, written first as the aws-amplify skill's
+  # "role first, then the app" recipe prescribes: the baseline statements every
+  # app with a backend needs, plus what this app calls. In full mode the role
+  # itself must allow each connected integration's actions.
+  EnvironmentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvName}-amplify"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: amplifygen3.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}"
+      Policies:
+        - PolicyName: baseline
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PushLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/build:log-stream:*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/${EnvName}/runtime-logs.local:log-stream:*"
+              - Sid: CreateLogGroups
+                Effect: Allow
+                Action: logs:CreateLogGroup
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/build:*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/${EnvName}/runtime-logs.local:*"
+              - Sid: CacheInvalidation
+                Effect: Allow
+                Action:
+                  - amplifygen3:StartCacheRevalidation
+                  - amplifygen3:ResetCache
+                Resource: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}/deployment/*"
+              - Sid: BackendConnect
+                Effect: Allow
+                Action: amplifygen3:Connect
+                Resource: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}/branch/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+              - Sid: BackendDatabaseToken
+                Effect: Allow
+                Action: signin:CreateOAuth2Token
+                Resource: !Sub "arn:${AWS::Partition}:signin:${AWS::Region}:${AWS::AccountId}:service-principal/amplifygen3.amazonaws.com"
+        - PolicyName: media
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Browser uploads use presigned multipart URLs, which s3:PutObject
+              # authorizes. Bedrock's async jobs read uploads and write results
+              # with this role's credentials.
+              - Sid: MediaObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                  - s3:ListMultipartUploadParts
+                Resource: !Sub "${MediaBucket.Arn}/*"
+              - Sid: MediaBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:ListBucketMultipartUploads
+                Resource: !GetAtt MediaBucket.Arn
+              - Sid: NovaEmbeddings
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-multimodal-embeddings-v1:0"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:async-invoke/*"
+              - Sid: NovaAsyncJobs
+                Effect: Allow
+                Action: bedrock:GetAsyncInvoke
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:async-invoke/*"
+              - Sid: NovaListAsyncJobs
+                Effect: Allow
+                Action: bedrock:ListAsyncInvokes
+                Resource: "*"
+              - Sid: MediaConvertJobs
+                Effect: Allow
+                Action:
+                  - mediaconvert:CreateJob
+                  - mediaconvert:GetJob
+                  - mediaconvert:ListJobs
+                Resource: !Sub "arn:${AWS::Partition}:mediaconvert:${AWS::Region}:${AWS::AccountId}:*"
+              - Sid: PassMediaConvertRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt MediaConvertRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: mediaconvert.amazonaws.com
+
+Outputs:
+  BucketName:
+    Value: !Ref MediaBucket
+  BucketArn:
+    Value: !GetAtt MediaBucket.Arn
+  EnvironmentRoleArn:
+    Value: !GetAtt EnvironmentRole.Arn
+  MediaConvertRoleArn:
+    Value: !GetAtt MediaConvertRole.Arn

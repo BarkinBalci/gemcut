@@ -15,6 +15,30 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 - Next.js project structure with the `src` folder: https://nextjs.org/docs/app/getting-started/project-structure
 - Amplify Gen 3 files: `amplify.jsonc`, `migrations/*.sql` (written by `aws amplifygen3 local init --type fullstack`)
 - Agent instructions: https://agents.md (this file; `CLAUDE.md` imports it)
+- CloudFormation templates: `infra/`
+- Scripts: `script/`, per https://github.com/github/scripts-to-rule-them-all (`script/bootstrap`, `script/setup`)
+
+## Infrastructure
+
+Amplify Gen 3 doesn't create S3 buckets or the roles a custom integration needs, so `infra/` creates them and `script/setup` connects them to Amplify.
+
+- `infra/shared.yaml` (stack `gemcut-shared`, once per account): GitHub's OIDC sign-in to AWS and the release pipeline's deploy role.
+- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket, MediaConvert's service role and the Amplify environment role.
+- `script/setup <env>`: creates the Amplify app if it doesn't exist, points the environment at the stack's role in full role-permissions mode, and connects the bucket, Nova embeddings on Bedrock and MediaConvert.
+
+```bash
+aws cloudformation deploy --template-file infra/shared.yaml --stack-name gemcut-shared --capabilities CAPABILITY_NAMED_IAM
+```
+
+```bash
+aws cloudformation deploy --template-file infra/environment.yaml --stack-name gemcut-preview --capabilities CAPABILITY_NAMED_IAM --parameter-overrides EnvName=preview AllowedOrigins=<the environment's https address>
+```
+
+```bash
+script/setup preview
+```
+
+Repeat the last two for `production`. Validate templates with `uvx cfn-lint infra/*.yaml`.
 
 ## Commands
 

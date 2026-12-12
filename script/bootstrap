@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Checks the tools Gemcut needs and installs the app's dependencies.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+missing=0
+need() {
+  if command -v "$1" > /dev/null 2>&1; then
+    echo "ok       $1"
+  else
+    echo "missing  $1: $2" >&2
+    missing=1
+  fi
+}
+
+need node "Node.js 22.12 or later"
+need npm "comes with Node.js"
+need aws "AWS CLI v2 with the amplifygen3 commands"
+
+if [[ $missing -ne 0 ]]; then
+  echo "Install the missing tools, then run script/bootstrap again." >&2
+  exit 1
+fi
+
+# The Amplify Gen 3 client SDK needs Node.js 22.12 or later.
+if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=12)?0:1)'; then
+  echo "Node.js $(node --version) is too old: use 22.12 or later." >&2
+  exit 1
+fi
+
+# Docker is needed only for the local Amplify stack (aws amplifygen3 local run).
+if command -v docker > /dev/null 2>&1; then
+  echo "ok       docker"
+else
+  echo "note     docker is missing: install it to run the local backend" >&2
+fi
+
+npm ci
