@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Gemcut, one environment: the media bucket, MediaConvert's service role and the
   Amplify Gen 3 environment role (full role-permissions mode). Deploy once per
-  environment as stack gemcut-<EnvName>, then run script/setup <EnvName>.
+  environment as stack gemcut-<EnvName>, then connect it to Amplify as README.md
+  describes.
 
 Parameters:
   EnvName:
