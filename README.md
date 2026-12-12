@@ -1,4 +1,7 @@
-# Gemcut
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/gemcut-logo.svg">
+  <img src="public/brand/gemcut-logo-pearl.svg" alt="Gemcut" height="42">
+</picture>
 
 Find the moment you want in your own videos, cut it out cleanly, and share it. Built on AWS Amplify Gen 3.
 

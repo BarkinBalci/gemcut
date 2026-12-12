@@ -2,6 +2,8 @@
   color-scheme: dark;
   --ground: #0d0e11;
   --ink: #f1f2f4;
+  --gem: #45e0b0;
+  --gem-deep: #1fa883;
 }
 
 * {
@@ -15,4 +17,48 @@ body {
   background: var(--ground);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Logo, as the design system's Logo component defines it */
+.gc-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-size: 40px;
+}
+
+.gc-mark {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+}
+
+.gc-mark .crown {
+  fill: var(--ink);
+}
+
+.gc-mark .up {
+  fill: var(--gem);
+}
+
+.gc-mark .down {
+  fill: var(--gem-deep);
+}
+
+.gc-wordmark {
+  font-weight: 600;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.home {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+}
+
+.home h1 {
+  font-size: inherit;
+  font-weight: inherit;
 }
