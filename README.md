@@ -1,7 +1,13 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="public/brand/gemcut-logo.svg">
-  <img src="public/brand/gemcut-logo-pearl.svg" alt="Gemcut" height="42">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/gemcut-logo.svg">
+    <img src="public/brand/gemcut-logo-pearl.svg" alt="Gemcut" height="42">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml"><img src="https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+</p>
 
 Find the moment you want in your own videos, cut it out cleanly, and share it. Built on AWS Amplify Gen 3.
 
