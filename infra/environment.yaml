@@ -44,8 +44,6 @@ Resources:
             NoncurrentVersionExpiration:
               NoncurrentDays: 7
             ExpiredObjectDeleteMarker: true
-          # Only Nova and MediaConvert read an original, while processing; after that the app
-          # plays, shows and downloads from the MediaConvert outputs under media/.
           - Id: ExpireOriginalUploads
             Status: Enabled
             Prefix: uploads/
@@ -83,11 +81,10 @@ Resources:
     Type: AWS::MediaConvert::Queue
     Properties:
       Name: !Sub "${AppName}-${EnvName}"
-      Description: !Sub "Preview jobs for ${AppName} ${EnvName}"
+      Description: !Sub "MediaConvert jobs for ${AppName} ${EnvName}"
       PricingPlan: ON_DEMAND
       Status: ACTIVE
 
-  # MediaConvert assumes this role to read an upload and write its previews.
   MediaConvertRole:
     Type: AWS::IAM::Role
     Properties:
