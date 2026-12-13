@@ -16,6 +16,7 @@ Find the moment you want in your own videos, cut it out cleanly, and share it. B
 - [Node.js](https://nodejs.org/) 22.12 or later, with npm
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) with the `aws amplifygen3` commands (tested with 2.43)
 - [Docker](https://docs.docker.com/get-docker/), for the local backend. With Docker Desktop on Windows, turn on WSL integration for your distro.
+- [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`, for continuous deployment
 - An AWS account, signed in with `aws login`, using Region `us-east-1`
 
 ## Run locally
@@ -79,3 +80,40 @@ env=preview
    ```bash
    aws amplifygen3 deploy --env $env
    ```
+
+## Continuous deployment
+
+GitHub Actions deploys `preview` on every push to `main`, and from **Actions → Deploy preview → Run workflow** on any branch. It signs in to AWS with GitHub's OIDC token, so no AWS keys are stored in GitHub. Its two roles can't change IAM or execute a CloudFormation change set: you apply infrastructure changes yourself.
+
+Deploy `preview` once by hand first (above). Then run these in order, in one shell, from this repository:
+
+1. Create GitHub's OIDC provider and the two roles. `GitHubRepo` is the repository as GitHub's OIDC tokens name it, with the owner's and repository's IDs. If the account already has GitHub's OIDC provider, add `CreateOidcProvider=false` to the overrides:
+
+   ```bash
+   github_repo=$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq '.sub_claim_prefix | ltrimstr("repo:")')
+   aws cloudformation deploy --template-file infra/github.yaml --stack-name gemcut-github --parameter-overrides GitHubRepo="$github_repo" --capabilities CAPABILITY_NAMED_IAM --tags project=gemcut
+   ```
+
+2. Give the workflow the roles' ARNs as repository variables:
+
+   ```bash
+   gh variable set AWS_DEPLOY_ROLE_ARN --body "$(aws cloudformation describe-stacks --stack-name gemcut-github --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text)"
+   gh variable set AWS_CHANGE_SET_ROLE_ARN --body "$(aws cloudformation describe-stacks --stack-name gemcut-github --query "Stacks[0].Outputs[?OutputKey=='ChangeSetRoleArn'].OutputValue" --output text)"
+   ```
+
+3. Create the `preview-infra` environment with yourself as its required reviewer (or in **Settings → Environments**). The `preview` environment is created by the first run:
+
+   ```bash
+   gh api --method PUT repos/{owner}/{repo}/environments/preview-infra --input - <<JSON
+   {"reviewers": [{"type": "User", "id": $(gh api user --jq .id)}]}
+   JSON
+   ```
+
+Each run then:
+
+1. Runs the CI checks.
+2. Creates a change set for `gemcut-preview` from `infra/environment.yaml`, with the parameters and tags of Deploy step 2. If nothing changed, it deletes the change set and goes on to deploy.
+3. If something changed, the run's summary links to the change set and **Apply infrastructure** waits for your approval. Open the link signed in to AWS, review the changes, choose **Execute change set**, and wait for `UPDATE_COMPLETE`. Then approve the job: it checks that no change set is still waiting and that the stack updated without a rollback, and fails otherwise. To stop the run instead, reject the job and delete the change set.
+4. Builds the app with `preview`'s variables and backend address, deploys it with `aws amplifygen3 deploy --prebuilt --env preview`, and puts the preview URL in the run's summary.
+
+Runs go one at a time. A push made while a run is waiting queues behind it, and a newer push replaces a run that is still queued.

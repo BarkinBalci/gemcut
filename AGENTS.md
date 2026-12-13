@@ -22,7 +22,8 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them: an `s3` integration for the bucket, and a `custom` one that hands the app the MediaConvert queue and role (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`). The step-by-step commands are in `README.md`.
 
 - `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), and the role the environment runs as, in full role-permissions mode.
-- Every stack is deployed with `--tags project=gemcut environment=<env>`, which CloudFormation copies onto its resources; MediaConvert jobs carry the same two tags.
+- `infra/github.yaml` (stack `gemcut-github`, deployed once): GitHub's OIDC provider and the two roles the deploy workflow assumes (see Deploys).
+- Every environment stack is deployed with `--tags project=gemcut environment=<env>`, which CloudFormation copies onto its resources; MediaConvert jobs carry the same two tags. `gemcut-github` carries `project=gemcut`.
 - Validate templates with `uvx cfn-lint infra/*.yaml`.
 
 ## Commands
@@ -35,7 +36,7 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests to `main` and on pushes to `main`, one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Run the same checks before pushing:
+`.github/workflows/ci.yml` runs on pull requests to `main`, on pushes to `main`, and when the deploy workflow calls it (`workflow_call`), one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Run the same checks before pushing:
 
 ```bash
 npm run lint
@@ -46,7 +47,16 @@ uvx cfn-lint infra/*.yaml
 ```
 
 - Add a new check as its own job, using a standard tool rather than custom scripts.
-- Pin every action to a full commit SHA with the version in a trailing comment, and keep the workflow's permissions read-only.
+- Pin every action to a full commit SHA with the version in a trailing comment, and keep each workflow's permissions read-only. Only jobs that sign in to AWS add `id-token: write`.
+
+## Deploys
+
+`.github/workflows/deploy-preview.yml` deploys `preview` on every push to `main` and from Run workflow on any branch, one run at a time: the CI checks, a CloudFormation change set for `gemcut-preview`, then a build in the runner deployed with `aws amplifygen3 deploy --prebuilt --env preview`. The README's Continuous deployment section has the one-time setup and what a run does.
+
+- The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `preview-infra` environment.
+- The deploy role holds only the `amplifygen3` actions that `backend info`, `var download` and `deploy --prebuilt` call, for `preview`. A new Amplify command in the workflow needs its actions added there.
+- The build inlines `preview`'s backend URL and publishable key (`next.config.ts` `env`), read with `aws amplifygen3 backend info`.
+- `npm ci` runs before the AWS credentials exist, and the build runs with them removed: dependency code never sees them.
 
 ## Rules
 
