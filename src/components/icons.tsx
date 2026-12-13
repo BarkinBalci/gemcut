@@ -31,3 +31,20 @@ export const ClearIcon = (p: IconProps) => (
 export const ChevronIcon = (p: IconProps) => <Glyph {...p} d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z" />;
 
 export const DropIcon = (p: IconProps) => <Glyph {...p} d="M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zm-6 4v-2h14v2z" />;
+
+export const ChevronRightIcon = (p: IconProps) => <Glyph {...p} d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z" />;
+
+export const KeyIcon = (p: IconProps) => (
+  <Glyph
+    {...p}
+    d="M7.5 15A3.5 3.5 0 1 1 11 11.5 3.5 3.5 0 0 1 7.5 15zm0-9a5.5 5.5 0 1 0 5.2 7.3H16v2.7h2.5v-2.7H21V10.7h-8.3A5.5 5.5 0 0 0 7.5 6zm0 4a1.5 1.5 0 1 0 1.5 1.5A1.5 1.5 0 0 0 7.5 10z"
+  />
+);
+
+export const SignOutIcon = (p: IconProps) => (
+  <Glyph {...p} d="M10 17v-3H3v-4h7V7l5 5zm2-14h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7v-2h7V5h-7z" />
+);
+
+export const BinIcon = (p: IconProps) => (
+  <Glyph {...p} d="M9 3h6l1 1h4v2H4V4h4zM6 8h12l-1 13H7zm3 2v9h2v-9zm4 0v9h2v-9z" />
+);

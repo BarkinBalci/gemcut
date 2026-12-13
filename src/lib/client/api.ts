@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  ClaimGuestVideosResponse,
   CompleteUploadRequest,
   CompleteUploadResponse,
   CreateUploadRequest,
@@ -81,4 +82,8 @@ export function getVideo(id: string, signal?: AbortSignal) {
 
 export function searchVideo(id: string, body: SearchRequest, signal?: AbortSignal) {
   return request<SearchResponse>("POST", `${videoPath(id)}/search`, body, signal);
+}
+
+export function claimGuestVideos() {
+  return request<ClaimGuestVideosResponse>("POST", "/api/session/claim");
 }

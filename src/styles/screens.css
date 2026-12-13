@@ -88,6 +88,37 @@ button.gc-upill { font: inherit; text-align: left; cursor: pointer; }
 .gc-dropmsg b { color: var(--ink); }
 @media (max-width: 699.98px) { .gc-dropmsg b { font-size: 20px; } }
 
+.hm-guest { color: var(--ink-muted); font: 500 13px/18px var(--font-sans); }
+.hm-guest a { color: var(--ink); text-underline-offset: 3px; }
+button.gc-av { padding: 0; border: 0; color: var(--ink); cursor: pointer; }
+
+/* Account: a bottom sheet on touch (hm-sheet); on desktop, gc-sheet.is-pop.is-acct's popover under the avatar. */
+.hm-acct .gc-sact:disabled { opacity: .45; cursor: not-allowed; }
+.hm-acct-bar { display: flex; align-items: center; gap: var(--space-1); margin-left: -8px; }
+.hm-acct-h { font: 600 16px/22px var(--font-sans); }
+li.gc-sact { cursor: default; }
+.hm-pk { padding-right: var(--space-1); }
+.hm-pk-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hm-pk .gc-btn-icon { flex: none; margin-left: var(--space-1); color: var(--ink-muted); }
+.hm-acct-add { align-self: flex-start; }
+.hm-acct-msg { color: var(--ink); font: 500 13px/18px var(--font-sans); }
+@media (min-width: 1200px) {
+  .hm-acct-scrim { background: transparent; animation: none; }
+  .hm-acct { top: 64px; right: 24px; bottom: auto; left: auto; width: 320px; margin: 0; max-height: none; overflow: visible; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 20px 56px #000c; animation: pg-fade 160ms ease-out; }
+  .hm-acct::before { content: ""; position: absolute; top: -7px; right: 20px; width: 12px; height: 12px; background: var(--surface-2); border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); }
+  .hm-acct .gc-grab { display: none; }
+  .hm-acct .gc-sact { height: 48px; }
+}
+
+.si-page { min-height: 100dvh; display: flex; flex-direction: column; }
+.si-main { flex: 1; display: grid; place-items: center; padding: var(--space-6) var(--space-4) 48px; }
+.si-msg { color: var(--ink); font: 500 14px/20px var(--font-sans); text-align: center; }
+.gc-auth-sub .gc-link { color: var(--ink); }
+.gc-legal .gc-link:disabled { cursor: default; }
+.si-code { position: relative; }
+/* Transparent over the boxes; 16px keeps iOS from zooming in on focus. */
+.si-code-input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; opacity: 0; font-size: 16px; caret-color: transparent; cursor: text; }
+
 .vp-page { --vp-pad: var(--space-8); display: flex; flex-direction: column; height: 100dvh; min-height: 560px; }
 .vp-top { position: relative; }
 .vp-name { min-width: 0; padding: 4px; overflow: hidden; font: 600 15px/20px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
