@@ -1,13 +1,55 @@
 {
   "name": "gemcut",
+  // The local stack reads only the root auth block; each environment's block wins there. With no
+  // rpId or origins, a deployed backend derives them from the origins it trusts: its own URLs.
   "env": {
-    "production": {},
-    "preview": {}
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "Gemcut",
+          "emailAndPassword": { "enabled": true, "disableSignUp": true },
+          "plugins": {
+            "emailOtp": { "enabled": true, "otpLength": 6 },
+            "passkey": { "enabled": true }
+          }
+        }
+      }
+    },
+    "preview": {
+      "backend": {
+        "auth": {
+          "appName": "Gemcut",
+          "emailAndPassword": { "enabled": true, "disableSignUp": true },
+          "plugins": {
+            "emailOtp": { "enabled": true, "otpLength": 6 },
+            "passkey": { "enabled": true }
+          }
+        }
+      }
+    }
   },
   "deploy": {
     "install": "npm ci",
     "build": "npx @aws-amplifygen3/adapter-nextjs",
     "output_directory": ".amplify"
   },
-  "backend": {}
+  "backend": {
+    "auth": {
+      "appName": "Gemcut",
+      // An auth block that leaves this out turns password sign-in off, which the docs say to avoid.
+      // The app has no password screens, and disableSignUp stops anyone from making a password
+      // account through the API; the emailed code still creates accounts.
+      "emailAndPassword": { "enabled": true, "disableSignUp": true },
+      "plugins": {
+        // The sign-in screen draws six digit boxes.
+        "emailOtp": { "enabled": true, "otpLength": 6 },
+        // The dev server `aws amplifygen3 local run` starts, on its usual port.
+        "passkey": {
+          "enabled": true,
+          "rpId": "localhost",
+          "origins": ["http://localhost:3000"]
+        }
+      }
+    }
+  }
 }

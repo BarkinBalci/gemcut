@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BrandLink } from "@/components/Logo";
 import { DropIcon, PlusIcon } from "@/components/icons";
+import { claimGuestVideosFor, useAuth } from "@/lib/client/session";
 import { ACCEPT, enqueueUploads, useUploads } from "@/lib/client/uploads";
 import { useVideoList } from "@/lib/client/videos";
+import { AccountMenu, initialOf } from "./AccountMenu";
 import { Uploads } from "./Uploads";
 import { VideoCard } from "./VideoCard";
 
-// The signed-out limits line: there is no sign-in yet.
+// The same limits apply signed in and signed out, for now.
 const LIMITS = "MP4, MOV or WebM · up to 10 min";
 
 function hasFiles(event: DragEvent) {
@@ -18,11 +21,41 @@ function hasFiles(event: DragEvent) {
 export function HomeScreen() {
   const { videos, failed, reload } = useVideoList();
   const uploads = useUploads();
+  const auth = useAuth();
   const pickerRef = useRef<HTMLInputElement>(null);
+  const avatarRef = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const openPicker = () => pickerRef.current?.click();
+
+  const closeAccount = useCallback(() => {
+    setAccountOpen(false);
+    avatarRef.current?.focus();
+  }, []);
+
+  // The list is per person. The first one loaded with this browser's cookies, so reload only when
+  // someone signs in or out here or in another tab, or when signing in moved guest videos over.
+  const userId = auth.status === "signed-in" ? auth.userId : null;
+  const settled = auth.status === "signed-in" || auth.status === "signed-out";
+  const listedFor = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!settled) return;
+    const previous = listedFor.current;
+    listedFor.current = userId;
+    void (async () => {
+      let claimed = 0;
+      if (userId) {
+        try {
+          claimed = await claimGuestVideosFor(userId);
+        } catch (error) {
+          console.error("Moving signed-out videos to the account failed", error);
+        }
+      }
+      if (claimed > 0 || (previous !== undefined && previous !== userId)) await reload();
+    })();
+  }, [settled, userId, reload]);
 
   useEffect(() => {
     let depth = 0;
@@ -64,6 +97,10 @@ export function HomeScreen() {
 
   // An upload in progress shows only in the uploads panel or pill on this device.
   const library = (videos ?? []).filter((video) => video.status !== "uploading");
+  const guestHasVideos = auth.status === "signed-out" && (library.length > 0 || uploads.length > 0);
+  // Signing out in another tab closes the menu too.
+  const accountEmail = accountOpen && auth.status === "signed-in" ? auth.email : null;
+  const accountShown = accountEmail !== null;
 
   return (
     <div className="hm-page">
@@ -74,12 +111,36 @@ export function HomeScreen() {
           <PlusIcon />
           Upload
         </button>
+        {auth.status === "signed-out" && (
+          <Link className="gc-btn" href="/sign-in">
+            Sign in
+          </Link>
+        )}
+        {auth.status === "signed-in" && (
+          <button
+            ref={avatarRef}
+            className={`gc-av hm-av${accountShown ? " is-open" : ""}`}
+            type="button"
+            aria-label="Account"
+            aria-haspopup="dialog"
+            aria-expanded={accountShown}
+            onClick={() => setAccountOpen((open) => !open)}
+          >
+            {initialOf(auth.email)}
+          </button>
+        )}
       </header>
 
       <main className="hm-main">
         <div className="hm-head">
           <h1 className="pg-h1">Videos</h1>
         </div>
+        {guestHasVideos && (
+          <p className="hm-guest">
+            Only this browser can see these videos. <Link href="/sign-in">Sign in</Link> to keep them on all your
+            devices.
+          </p>
+        )}
         {videos === null && failed && (
           <div className="pg-msg">
             <p>Couldn&apos;t load your videos</p>
@@ -104,7 +165,7 @@ export function HomeScreen() {
         )}
       </main>
 
-      {!(sheetOpen && uploads.length > 0) && (
+      {!(sheetOpen && uploads.length > 0) && !accountShown && (
         <button className="gc-fab hm-fab touch-only" type="button" aria-label="Upload a video" onClick={openPicker}>
           <PlusIcon />
           <span className="hm-fab-label" aria-hidden="true">
@@ -114,6 +175,8 @@ export function HomeScreen() {
       )}
 
       <Uploads items={uploads} onSheetChange={setSheetOpen} />
+
+      {accountEmail !== null && <AccountMenu email={accountEmail} onClose={closeAccount} />}
 
       <input
         ref={pickerRef}
