@@ -17,6 +17,7 @@ import { isAbort, searchVideo } from "@/lib/client/api";
 import { formatTimecode } from "@/lib/client/format";
 import { useVideo } from "@/lib/client/videos";
 import { BrandLink } from "@/components/Logo";
+import { Scene, seedOf } from "@/components/Scene";
 import { BackIcon, NextFrameIcon, PauseIcon, PlayIcon, PrevFrameIcon, SearchIcon } from "@/components/icons";
 import { SearchField, type SearchState } from "./SearchField";
 import { Timeline } from "./Timeline";
@@ -134,7 +135,7 @@ function Workspace({
   reload,
 }: {
   video: Video;
-  playbackUrl: string;
+  playbackUrl: string | null;
   previews: VideoPreviews | null;
   reload: () => Promise<string | null>;
 }) {
@@ -154,16 +155,17 @@ function Workspace({
   const lastUrlRetry = useRef(0);
 
   const searchable = video.status === "ready";
+  const playable = playbackUrl !== null;
 
   const seek = useCallback(
     (seconds: number) => {
       const element = videoRef.current;
-      if (!element) return;
+      if (!element || !playable) return;
       const target = clamp(seconds, 0, duration > 0 ? duration : 0);
       element.currentTime = target;
       setTime(target);
     },
-    [duration],
+    [duration, playable],
   );
 
   const playFrom = useCallback(
@@ -176,14 +178,14 @@ function Workspace({
 
   const togglePlay = () => {
     const element = videoRef.current;
-    if (!element) return;
+    if (!element || !playable) return;
     if (element.paused || element.ended) void element.play().catch(() => {});
     else element.pause();
   };
 
   const step = (direction: 1 | -1) => {
     const element = videoRef.current;
-    if (!element) return;
+    if (!element || !playable) return;
     element.pause();
     seek(element.currentTime + direction * FRAME_SEC);
   };
@@ -205,7 +207,7 @@ function Workspace({
   // exists, carries on from where the old one was.
   useLayoutEffect(() => {
     const element = videoRef.current;
-    if (!element || element.getAttribute("src") === playbackUrl) return;
+    if (!element || playbackUrl === null || element.getAttribute("src") === playbackUrl) return;
     if (element.currentSrc && !resumeAfterReload.current) {
       resumeAfterReload.current = { time: element.currentTime, play: !element.paused };
     }
@@ -328,7 +330,7 @@ function Workspace({
       <main className="vp-main">
         <div className="vp-ws">
           <section className="vp-preview" aria-label="Preview">
-            <div className="gc-frame vp-viewer">
+            <div className={`gc-frame vp-viewer${playable ? "" : " is-proc"}`}>
               <video
                 ref={videoRef}
                 poster={previews?.frameUrls[0]}
@@ -350,23 +352,25 @@ function Workspace({
                 }}
                 onError={onMediaError}
               />
+              {!playable && <Scene seed={seedOf(video.id)} />}
             </div>
           </section>
         </div>
 
         <div className="gc-transport vp-ctrl">
-          <button className="gc-btn gc-btn-icon gc-btn-bare" type="button" aria-label="Back one frame" onClick={() => step(-1)}>
+          <button className="gc-btn gc-btn-icon gc-btn-bare" type="button" aria-label="Back one frame" disabled={!playable} onClick={() => step(-1)}>
             <PrevFrameIcon />
           </button>
           <button
             className="gc-btn gc-btn-icon gc-btn-bare gc-play-bare"
             type="button"
             aria-label={playing ? "Pause" : "Play"}
+            disabled={!playable}
             onClick={togglePlay}
           >
             {playing ? <PauseIcon /> : <PlayIcon />}
           </button>
-          <button className="gc-btn gc-btn-icon gc-btn-bare" type="button" aria-label="Forward one frame" onClick={() => step(1)}>
+          <button className="gc-btn gc-btn-icon gc-btn-bare" type="button" aria-label="Forward one frame" disabled={!playable} onClick={() => step(1)}>
             <NextFrameIcon />
           </button>
           <span className="gc-tc">
