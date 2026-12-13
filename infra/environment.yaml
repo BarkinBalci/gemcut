@@ -221,16 +221,17 @@ Resources:
                 Resource: !Sub "arn:${AWS::Partition}:mediaconvert:${AWS::Region}:${AWS::AccountId}:jobs/*"
                 Condition:
                   StringEquals:
-                    aws:RequestTag/gemcut-env: !Ref EnvName
+                    aws:RequestTag/project: !Ref AppName
+                    aws:RequestTag/environment: !Ref EnvName
                   ForAllValues:StringEquals:
-                    aws:TagKeys: [gemcut-env]
+                    aws:TagKeys: [project, environment]
               - Sid: ReadPreviewJobs
                 Effect: Allow
                 Action: mediaconvert:GetJob
                 Resource: !Sub "arn:${AWS::Partition}:mediaconvert:${AWS::Region}:${AWS::AccountId}:jobs/*"
                 Condition:
                   StringEquals:
-                    aws:ResourceTag/gemcut-env: !Ref EnvName
+                    aws:ResourceTag/environment: !Ref EnvName
               # The Service Authorization Reference lists ListJobs under the GetJob operation.
               - Sid: ListQueueJobs
                 Effect: Allow

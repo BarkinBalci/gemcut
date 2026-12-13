@@ -62,7 +62,9 @@ export function mediaConvertConfig() {
     roleArn: required("MEDIACONVERT_ROLE_ARN"),
     // arn:aws:mediaconvert:<region>:<account>:queues/<name>: jobs run in the queue's Region.
     region: queueArn.split(":")[3] || storageConfig().region,
-    // Unset when run locally: the developer's own credentials read jobs without the tag.
+    // Amplify sets both on deployed server code. Unset locally, where the developer's own
+    // credentials read jobs without tags.
+    app: optional("AMPLIFY_APP_NAME"),
     environment: optional("AMPLIFY_ENVIRONMENT_NAME"),
   };
 }
@@ -90,8 +92,6 @@ export const PLAYBACK_URL_TTL_SEC = 4 * 60 * 60;
 export const PREVIEW_URL_TTL_SEC = 60 * 60;
 
 export const PREVIEWS = {
-  /** The tag the environment role needs on a job to read it (infra/environment.yaml). */
-  jobTag: "gemcut-env",
   /**
    * At most this many frames per video. A 2560px-wide desktop timeline has about 33 cells, so each
    * cell still gets its own frame; a phone's 6 cells load 6 of them.

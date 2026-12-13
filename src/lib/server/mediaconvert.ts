@@ -154,7 +154,7 @@ export async function startPreviewJob(input: {
   outputS3Prefix: string;
   frameIntervalSec: number;
 }): Promise<string> {
-  const { queueArn, roleArn, environment } = mediaConvertConfig();
+  const { queueArn, roleArn, app, environment } = mediaConvertConfig();
   const { Job } = await mediaConvert().send(
     new CreateJobCommand({
       Queue: queueArn,
@@ -162,7 +162,9 @@ export async function startPreviewJob(input: {
       // Idempotency token: a call retried within a minute returns the same job.
       ClientRequestToken: input.videoId,
       Settings: previewJobSettings(input),
-      Tags: environment ? { [PREVIEWS.jobTag]: environment } : undefined,
+      // The same tags as the stack's resources; the environment role reads only jobs carrying its
+      // own environment tag (infra/environment.yaml).
+      Tags: app && environment ? { project: app, environment } : undefined,
     }),
   );
   if (!Job?.Id) throw new Error("MediaConvert returned no job id");
