@@ -48,8 +48,8 @@ export interface ListVideosResponse {
 
 export interface GetVideoResponse {
   video: Video;
-  /** A short-lived URL for the <video> element: the H.264 playback copy once it exists, else the original. */
-  playbackUrl: string;
+  /** A short-lived URL for the <video> element, null until the video is ready. */
+  playbackUrl: string | null;
   /** Null until the preview job's outputs exist, and for videos uploaded before there were previews. */
   previews: VideoPreviews | null;
 }

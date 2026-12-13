@@ -26,8 +26,9 @@ export async function findPreviews(
   return { playbackKey, audioKey, frameKeys };
 }
 
-/** The H.264 copy once it exists, else the original. */
-export function presignPlayback(row: VideoRow): Promise<string> {
+/** Nothing until the video is ready; then the H.264 copy, or the original for videos from before copies. */
+export async function presignPlayback(row: VideoRow): Promise<string | null> {
+  if (row.status !== "ready") return null;
   return row.playback_key
     ? presignGet(row.playback_key, PLAYBACK_URL_TTL_SEC, "video/mp4")
     : presignGet(row.s3_key, PLAYBACK_URL_TTL_SEC, row.content_type);

@@ -105,7 +105,7 @@ export type VideoState =
   | { kind: "loading" }
   | { kind: "missing" }
   | { kind: "failed" }
-  | { kind: "ready"; video: Video; playbackUrl: string; previews: VideoPreviews | null };
+  | { kind: "ready"; video: Video; playbackUrl: string | null; previews: VideoPreviews | null };
 
 export function useVideo(id: string) {
   const [state, setState] = useState<VideoState>({ kind: "loading" });
