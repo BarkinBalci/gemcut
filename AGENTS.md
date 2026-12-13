@@ -21,7 +21,7 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 
 Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them: an `s3` integration for the bucket, and a `custom` one that hands the app the MediaConvert queue and role (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`). The step-by-step commands are in `README.md`.
 
-- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket, its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), and the role the environment runs as, in full role-permissions mode.
+- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), and the role the environment runs as, in full role-permissions mode.
 - Validate templates with `uvx cfn-lint infra/*.yaml`.
 
 ## Commands

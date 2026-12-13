@@ -44,6 +44,12 @@ Resources:
             NoncurrentVersionExpiration:
               NoncurrentDays: 7
             ExpiredObjectDeleteMarker: true
+          # Only Nova and MediaConvert read an original, while processing; after that the app
+          # plays, shows and downloads from the MediaConvert outputs under media/.
+          - Id: ExpireOriginalUploads
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: 7
       # Any origin: every browser request needs a presigned URL that only the server signs.
       CorsConfiguration:
         CorsRules:
