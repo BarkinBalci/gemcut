@@ -19,10 +19,9 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 
 ## Infrastructure
 
-Amplify Gen 3 doesn't create S3 buckets or the roles a custom integration needs, so `infra/` creates them and Amplify's own commands connect them. The step-by-step commands are in `README.md`.
+Amplify Gen 3 doesn't create S3 buckets or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them. The step-by-step commands are in `README.md`.
 
-- `infra/shared.yaml` (stack `gemcut-shared`, once per account): GitHub's OIDC sign-in to AWS and the release pipeline's deploy role.
-- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket, MediaConvert's service role and the Amplify environment role.
+- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket and the role the environment runs as, in full role-permissions mode.
 - Validate templates with `uvx cfn-lint infra/*.yaml`.
 
 ## Commands
