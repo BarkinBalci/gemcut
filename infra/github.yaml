@@ -30,7 +30,7 @@ Resources:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
 
-  # The actions are the ones `backend info`, `var download` and `deploy --prebuilt` call (AWS CLI 2.43),
+  # The actions are the ones `backend info`, `var download`, `env get` and `deploy --prebuilt` call (AWS CLI 2.43),
   # scoped as in https://docs.aws.amazon.com/amplify/latest/userguide/security_iam_backend.html.
   # No amplifygen3:Connect: it is service_role and bypasses row level security, so the database lint
   # that deploy runs afterwards is skipped with a warning.
@@ -53,6 +53,7 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub:
                   - !Sub "repo:${GitHubRepo}:environment:preview"
+                  - !Sub "repo:${GitHubRepo}:environment:production"
       Policies:
         - PolicyName: deploy
           PolicyDocument:
@@ -73,21 +74,25 @@ Resources:
                 Effect: Allow
                 Action:
                   - amplifygen3:CreateDeployment
+                  - amplifygen3:GetEnvironment
                   - amplifygen3:ListEnvironmentVariables
                   - amplifygen3:ListBranches
                   - amplifygen3:ListAliases
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production"
               - Sid: Deployments
                 Effect: Allow
                 Action: amplifygen3:GetDeployment
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/deployment/*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/deployment/*"
               - Sid: Aliases
                 Effect: Allow
                 Action: amplifygen3:GetAlias
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/alias/*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/alias/*"
               # backend info reads the publishable key's value with GetApiKey.
               - Sid: BackendBranches
                 Effect: Allow
@@ -97,12 +102,14 @@ Resources:
                   - amplifygen3:GetApiKey
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/branch/*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/branch/*"
               # Integration configurations belong to the account, so their name is the only scope.
               - Sid: Integrations
                 Effect: Allow
                 Action: amplifygen3:GetIntegrationConfiguration
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:integration-configuration/${AppName}_preview_*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:integration-configuration/${AppName}_production_*"
 
   # Creates change sets but can't execute them: ExecuteChangeSet is left out on purpose.
   ChangeSetRole:
@@ -124,7 +131,9 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub:
                   - !Sub "repo:${GitHubRepo}:environment:preview"
+                  - !Sub "repo:${GitHubRepo}:environment:production"
                   - !Sub "repo:${GitHubRepo}:environment:preview-infra"
+                  - !Sub "repo:${GitHubRepo}:environment:production-infra"
       Policies:
         - PolicyName: change-sets
           PolicyDocument:
@@ -142,11 +151,13 @@ Resources:
                   - cloudformation:DescribeEvents
                 Resource:
                   - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-preview/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-production/*"
               - Sid: ChangeSetEvents
                 Effect: Allow
                 Action: cloudformation:DescribeEvents
                 Resource:
                   - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-preview-*/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-production-*/*"
               # CreateChangeSet with Tags also needs TagResource; CreateAction limits it to that call.
               # https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudformation.html
               - Sid: TagOnCreate
@@ -154,7 +165,9 @@ Resources:
                 Action: cloudformation:TagResource
                 Resource:
                   - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-preview/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-production/*"
                   - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-preview-*/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-production-*/*"
                 Condition:
                   StringEquals:
                     cloudformation:CreateAction: CreateChangeSet

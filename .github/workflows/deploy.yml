@@ -21,7 +21,9 @@ jobs:
     name: Plan infrastructure
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ inputs.environment }}
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
     permissions:
       contents: read
       id-token: write
@@ -65,7 +67,9 @@ jobs:
     if: needs.infra-plan.outputs.changes == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ${{ inputs.environment }}-infra
+    environment:
+      name: ${{ inputs.environment }}-infra
+      deployment: false
     permissions:
       id-token: write
     steps:
@@ -89,7 +93,9 @@ jobs:
       && (needs.infra-apply.result == 'success' || needs.infra-apply.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.environment }}
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ steps.url.outputs.url }}
     permissions:
       contents: read
       id-token: write
@@ -129,3 +135,6 @@ jobs:
         run: env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN npx @aws-amplifygen3/adapter-nextjs
       - name: Deploy
         run: aws amplifygen3 deploy --env "$ENVIRONMENT" --prebuilt
+      - name: Read the environment's URL
+        id: url
+        run: echo "url=$(aws amplifygen3 env get --env "$ENVIRONMENT" --query Url --output text)" >> "$GITHUB_OUTPUT"

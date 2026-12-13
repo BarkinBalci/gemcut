@@ -3,19 +3,20 @@ name: CD
 on:
   push:
     branches: [main]
+  # Pushes to main deploy production; Run workflow deploys any branch to the environment picked.
   workflow_dispatch:
     inputs:
       environment:
         description: Environment to deploy
         type: choice
-        options: [preview]
+        options: [preview, production]
         default: preview
 
 permissions:
   contents: read
 
 concurrency:
-  group: cd-${{ inputs.environment || 'preview' }}
+  group: cd-${{ inputs.environment || 'production' }}
   cancel-in-progress: false
 
 jobs:
@@ -27,11 +28,11 @@ jobs:
       contents: read
 
   deploy:
-    name: Deploy ${{ inputs.environment || 'preview' }}
+    name: Deploy ${{ inputs.environment || 'production' }}
     needs: ci
     uses: ./.github/workflows/deploy.yml # zizmor: ignore[self-repository]
     with:
-      environment: ${{ inputs.environment || 'preview' }}
+      environment: ${{ inputs.environment || 'production' }}
     permissions:
       contents: read
       id-token: write

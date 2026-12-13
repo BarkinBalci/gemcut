@@ -51,11 +51,11 @@ uvx cfn-lint infra/*.yaml
 
 ## Deploys
 
-`.github/workflows/cd.yml` runs the CI checks, then calls `deploy.yml` for an environment: `preview` on every push to `main`, or the one picked in Run workflow, on any branch, one run per environment at a time. `deploy.yml` takes the environment as its input and does the rest: a CloudFormation change set for `gemcut-<environment>`, then a build in the runner deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`. Adding production means a new option and job in `cd.yml`, plus the roles' trust and permissions in `infra/github.yaml`. The README's Continuous deployment section has the one-time setup and what a run does.
+`.github/workflows/cd.yml` runs the CI checks, then calls `deploy.yml` for an environment: `production` on every push to `main`, or the one picked in Run workflow (any branch for `preview`; GitHub lets only `main` deploy `production`), one run per environment at a time. `deploy.yml` takes the environment as its input and does the rest: a CloudFormation change set for `gemcut-<environment>`, then a build in the runner deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`. Only the deploy job is a GitHub deployment; planning and the approval check use their environments with `deployment: false`. The README's Continuous deployment section has the one-time setup and what a run does.
 
-- The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment (`preview-infra` for now).
-- The deploy role holds only the `amplifygen3` actions that `backend info`, `var download` and `deploy --prebuilt` call, for `preview`. A new Amplify command in the workflow needs its actions added there.
-- The build inlines `preview`'s backend URL and publishable key (`next.config.ts` `env`), read with `aws amplifygen3 backend info`.
+- The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment.
+- The deploy role holds only the `amplifygen3` actions that `backend info`, `var download` and `deploy --prebuilt` call (and `env get` for the URL), for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.
+- The build inlines the environment's backend URL and publishable key (`next.config.ts` `env`), read with `aws amplifygen3 backend info`.
 - `npm ci` runs before the AWS credentials exist, and the build runs with them removed: dependency code never sees them.
 
 ## Rules
