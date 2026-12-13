@@ -15,11 +15,12 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 - Next.js project structure with the `src` folder: https://nextjs.org/docs/app/getting-started/project-structure
 - Amplify Gen 3 files: `amplify.jsonc`, `migrations/*.sql` (written by `aws amplifygen3 local init --type fullstack`)
 - Agent instructions: https://agents.md (this file; `CLAUDE.md` imports it)
+- Human guides: `README.md` (prerequisites, quick start), then `docs/` (local development, setting up an environment, continuous deployment)
 - CloudFormation templates: `infra/`
 
 ## Infrastructure
 
-Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them: an `s3` integration for the bucket, and a `custom` one that hands the app the MediaConvert queue and role (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`). The step-by-step commands are in `README.md`.
+Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them: an `s3` integration for the bucket, and a `custom` one that hands the app the MediaConvert queue and role (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`). The step-by-step commands are in `docs/environments.md`.
 
 - `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), and the role the environment runs as, in full role-permissions mode.
 - `infra/github.yaml` (stack `gemcut-github`, deployed once): GitHub's OIDC provider and the two roles the CD workflow assumes (see Deploys).
@@ -51,7 +52,7 @@ uvx cfn-lint infra/*.yaml
 
 ## Deploys
 
-`.github/workflows/cd.yml` runs the CI checks, then calls `deploy.yml` for an environment: `production` on every push to `main`, or the one picked in Run workflow (any branch for `preview`; GitHub lets only `main` deploy `production`), one run per environment at a time. `deploy.yml` takes the environment as its input and does the rest: a CloudFormation change set for `gemcut-<environment>`, then a build in the runner deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`. Only the deploy job is a GitHub deployment; planning and the approval check use their environments with `deployment: false`. The README's Continuous deployment section has the one-time setup and what a run does.
+`.github/workflows/cd.yml` runs the CI checks, then calls `deploy.yml` for an environment: `production` on every push to `main`, or the one picked in Run workflow (any branch for `preview`; GitHub lets only `main` deploy `production`), one run per environment at a time. `deploy.yml` takes the environment as its input and does the rest: a CloudFormation change set for `gemcut-<environment>`, then a build in the runner deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`. Only the deploy job is a GitHub deployment; planning and the approval check use their environments with `deployment: false`. `docs/continuous-deployment.md` has the one-time setup and what a run does.
 
 - The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment.
 - The deploy role holds only the `amplifygen3` actions that `backend info`, `var download` and `deploy --prebuilt` call (and `env get` for the URL), for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.
