@@ -66,6 +66,11 @@ export interface SearchResponse {
   hits: SearchHit[];
 }
 
+export interface ClaimGuestVideosResponse {
+  /** How many of this browser's signed-out videos moved to the account. */
+  claimed: number;
+}
+
 /** Every error response: a non-2xx status with this body. */
 export interface ApiError {
   error: string;

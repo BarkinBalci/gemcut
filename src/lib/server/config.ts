@@ -36,6 +36,16 @@ export function storageConfig() {
   };
 }
 
+/**
+ * Set by `local run` and every deployment of an app with a backend. Without them nobody can be
+ * signed in, so callers fall back to guests.
+ */
+export function backendConfig(): { url: string; publishableKey: string } | undefined {
+  const url = optional("AMPLIFY_BACKEND_URL");
+  const publishableKey = optional("AMPLIFY_BACKEND_PUBLISHABLE_KEY");
+  return url && publishableKey ? { url: url.replace(/\/+$/, ""), publishableKey } : undefined;
+}
+
 /** The Bedrock integration sets BEDROCK_MODEL_ID only when it pins a model (--arn); AI_MODEL_ID is set by hand. */
 export function bedrockConfig() {
   return {
@@ -88,3 +98,10 @@ export const SEARCH = {
 } as const;
 
 export const LIST_LIMIT = 200;
+
+export const GUEST_COOKIE = {
+  name: "gemcut_guest",
+  keyBytes: 32,
+  /** Browsers cap a cookie's lifetime at 400 days. */
+  maxAgeSec: 400 * 24 * 60 * 60,
+} as const;

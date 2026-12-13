@@ -22,7 +22,8 @@ import {
   presignUploadParts,
   s3Uri,
 } from "./s3";
-import { getVideoRow, insertVideo, markFailed, markProcessing, toVideo } from "./videos";
+import type { Owner } from "./identity";
+import { getOwnedVideoRow, insertVideo, markFailed, markProcessing, toVideo } from "./videos";
 
 const MAX_NAME_CHARS = 255;
 
@@ -61,7 +62,7 @@ export function parseCreateUpload(body: Record<string, unknown>): CreateUploadRe
   return { fileName: name, sizeBytes, contentType: type, durationSec };
 }
 
-export async function createUpload(request: CreateUploadRequest): Promise<CreateUploadResponse> {
+export async function createUpload(request: CreateUploadRequest, owner: Owner): Promise<CreateUploadResponse> {
   const videoId = randomUUID();
   const extension = VIDEO_EXTENSIONS[request.contentType as keyof typeof VIDEO_EXTENSIONS];
   const key = `${S3_PREFIXES.uploads}${videoId}/original.${extension}`;
@@ -76,6 +77,7 @@ export async function createUpload(request: CreateUploadRequest): Promise<Create
     sizeBytes: request.sizeBytes,
     durationSec: request.durationSec,
     uploadId,
+    owner,
   });
 
   return { videoId, uploadId, partSize: UPLOAD_PART_SIZE, parts };
@@ -107,8 +109,9 @@ export function parseCompleteUpload(body: Record<string, unknown>): CompleteUplo
 export async function completeUpload(
   videoId: string,
   request: CompleteUploadRequest,
+  owner: Owner,
 ): Promise<CompleteUploadResponse> {
-  const row = await getVideoRow(videoId);
+  const row = await getOwnedVideoRow(videoId, owner);
   if (!row) throw new HttpError(404, "No such video.");
   if (row.status === "processing" || row.status === "ready") return { video: toVideo(row) };
   if (row.status === "failed") throw new HttpError(409, row.error ?? "This upload has failed.");
