@@ -1,34 +1,27 @@
-name: Deploy preview
+name: Deploy
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      environment:
+        description: The Amplify environment to deploy; its stack is gemcut-<environment>.
+        required: true
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-preview
-  cancel-in-progress: false
-
 env:
   NEXT_TELEMETRY_DISABLED: 1
+  ENVIRONMENT: ${{ inputs.environment }}
+  STACK: gemcut-${{ inputs.environment }}
 
 jobs:
-  ci:
-    name: CI
-    # `$/` would be preferred, but actionlint can't parse it yet (rhysd/actionlint#711).
-    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
-    permissions:
-      contents: read
-
   infra-plan:
     name: Plan infrastructure
-    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: preview
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       id-token: write
@@ -48,22 +41,22 @@ jobs:
         uses: aws-actions/aws-cloudformation-github-deploy@a823148f037b17e29963401f91e0fe7291324c87 # v2.3.0
         with:
           mode: create-only
-          name: gemcut-preview
+          name: ${{ env.STACK }}
           template: infra/environment.yaml
-          parameter-overrides: EnvName=preview
+          parameter-overrides: EnvName=${{ inputs.environment }}
           capabilities: CAPABILITY_NAMED_IAM
           tags: |
             project: gemcut
-            environment: preview
+            environment: ${{ inputs.environment }}
           # A change set left waiting keeps its name, so each attempt gets its own.
-          change-set-name: gemcut-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          change-set-name: ${{ env.STACK }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Summarize
         if: steps.plan.outputs.has-changes == 'true'
         env:
           CHANGE_SET: ${{ steps.plan.outputs.change-set-name }}
           CHANGES: ${{ steps.plan.outputs.changes-markdown }}
         run: |
-          echo "Execute change set \`$CHANGE_SET\` on [gemcut-preview](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks?filteringText=gemcut-preview), wait for \`UPDATE_COMPLETE\`, then approve **Apply infrastructure**." >> "$GITHUB_STEP_SUMMARY"
+          echo "Execute change set \`$CHANGE_SET\` on [$STACK](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks?filteringText=$STACK), wait for \`UPDATE_COMPLETE\`, then approve **Apply infrastructure**." >> "$GITHUB_STEP_SUMMARY"
           echo "$CHANGES" >> "$GITHUB_STEP_SUMMARY"
 
   infra-apply:
@@ -72,7 +65,7 @@ jobs:
     if: needs.infra-plan.outputs.changes == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: preview-infra
+    environment: ${{ inputs.environment }}-infra
     permissions:
       id-token: write
     steps:
@@ -83,21 +76,20 @@ jobs:
       # The waiter fails on a rolled-back update; nothing may still be waiting to execute.
       - name: Check the change set was executed
         run: |
-          aws cloudformation wait stack-update-complete --stack-name gemcut-preview
-          test -z "$(aws cloudformation list-change-sets --stack-name gemcut-preview --query "Summaries[?ExecutionStatus=='AVAILABLE'].ChangeSetName" --output text)"
+          aws cloudformation wait stack-update-complete --stack-name "$STACK"
+          test -z "$(aws cloudformation list-change-sets --stack-name "$STACK" --query "Summaries[?ExecutionStatus=='AVAILABLE'].ChangeSetName" --output text)"
 
   deploy:
     name: Deploy
-    needs: [ci, infra-plan, infra-apply]
+    needs: [infra-plan, infra-apply]
     # infra-apply is skipped when there's no change set to execute.
     if: >-
       !cancelled()
-      && needs.ci.result == 'success'
       && needs.infra-plan.result == 'success'
       && (needs.infra-apply.result == 'success' || needs.infra-apply.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: preview
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       id-token: write
@@ -122,13 +114,13 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
-      - name: Download preview's variables
-        run: aws amplifygen3 var download --env preview
+      - name: Download the environment's variables
+        run: aws amplifygen3 var download --env "$ENVIRONMENT"
       # next.config.ts inlines the backend address and key into the browser bundle, so the build needs them.
-      - name: Read preview's backend
+      - name: Read the environment's backend
         run: |
-          url=$(aws amplifygen3 backend info --env preview --query BackendUrl --output text)
-          key=$(aws amplifygen3 backend info --env preview --query PublishableKey --output text)
+          url=$(aws amplifygen3 backend info --env "$ENVIRONMENT" --query BackendUrl --output text)
+          key=$(aws amplifygen3 backend info --env "$ENVIRONMENT" --query PublishableKey --output text)
           test "$url" != None
           test "$key" != None
           printf 'AMPLIFY_BACKEND_URL=%s\nAMPLIFY_BACKEND_PUBLISHABLE_KEY=%s\n' "$url" "$key" >> "$GITHUB_ENV"
@@ -136,4 +128,4 @@ jobs:
       - name: Build
         run: env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN npx @aws-amplifygen3/adapter-nextjs
       - name: Deploy
-        run: aws amplifygen3 deploy --env preview --prebuilt
+        run: aws amplifygen3 deploy --env "$ENVIRONMENT" --prebuilt

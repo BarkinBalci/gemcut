@@ -83,7 +83,7 @@ env=preview
 
 ## Continuous deployment
 
-GitHub Actions deploys `preview` on every push to `main`, and from **Actions → Deploy preview → Run workflow** on any branch. It signs in to AWS with GitHub's OIDC token, so no AWS keys are stored in GitHub. Its two roles can't change IAM or execute a CloudFormation change set: you apply infrastructure changes yourself.
+GitHub Actions deploys `preview` on every push to `main`, and from **Actions → CD → Run workflow** on any branch, with the environment to deploy. It signs in to AWS with GitHub's OIDC token, so no AWS keys are stored in GitHub. Its two roles can't change IAM or execute a CloudFormation change set: you apply infrastructure changes yourself.
 
 Deploy `preview` once by hand first (above). Then run these in order, in one shell, from this repository:
 

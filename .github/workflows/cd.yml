@@ -1,0 +1,37 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [preview]
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ inputs.environment || 'preview' }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    # `$/` would be preferred, but actionlint can't parse it yet (rhysd/actionlint#711).
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
+  deploy:
+    name: Deploy ${{ inputs.environment || 'preview' }}
+    needs: ci
+    uses: ./.github/workflows/deploy.yml # zizmor: ignore[self-repository]
+    with:
+      environment: ${{ inputs.environment || 'preview' }}
+    permissions:
+      contents: read
+      id-token: write
