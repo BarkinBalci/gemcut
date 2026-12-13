@@ -10,8 +10,10 @@ import type {
 } from "@/lib/api-types";
 
 import { startVideoEmbeddingJob } from "./bedrock";
-import { S3_PREFIXES, UPLOAD_LIMITS, UPLOAD_PART_SIZE, VIDEO_EXTENSIONS } from "./config";
+import { mediaConvertConfig, S3_PREFIXES, UPLOAD_LIMITS, UPLOAD_PART_SIZE, VIDEO_EXTENSIONS } from "./config";
 import { HttpError } from "./http";
+import { frameIntervalSec, startPreviewJob } from "./mediaconvert";
+import { previewPrefix } from "./previews";
 import {
   completeMultipartUpload,
   createMultipartUpload,
@@ -146,24 +148,42 @@ export async function completeUpload(
     throw new HttpError(413, "The video is larger than 2 GB.");
   }
 
+  // A missing setting answers 503 here, before either job starts, and the upload can be completed again.
+  mediaConvertConfig();
+
   const outputPrefix = `${S3_PREFIXES.nova}${videoId}/`;
-  let invocationArn: string;
-  try {
-    invocationArn = await startVideoEmbeddingJob({
+  const interval = frameIntervalSec(Number(row.duration_sec));
+  const [embedding, previews] = await Promise.allSettled([
+    startVideoEmbeddingJob({
       videoId,
       videoS3Uri: s3Uri(row.s3_key),
       contentType: row.content_type,
       outputS3Uri: s3Uri(outputPrefix),
-    });
-  } catch (error) {
+    }),
+    startPreviewJob({
+      videoId,
+      videoS3Uri: s3Uri(row.s3_key),
+      outputS3Prefix: s3Uri(previewPrefix(videoId)),
+      frameIntervalSec: interval,
+    }),
+  ]);
+  if (embedding.status === "rejected" || previews.status === "rejected") {
+    // A job that did start runs to its end unused: the app cancels no jobs.
+    const errors = [embedding, previews].flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+    for (const error of errors) console.error(`Starting processing for ${videoId} failed`, error);
     // AWS messages can name the account and role, so the video keeps only the error's name.
-    console.error(`Starting the embedding job for ${videoId} failed`, error);
-    const reason = error instanceof Error && error.name ? ` (${error.name})` : "";
+    const reason = errors[0] instanceof Error && errors[0].name ? ` (${errors[0].name})` : "";
     await markFailed(videoId, `Processing couldn't start${reason}.`);
     throw new HttpError(502, "Processing couldn't start. Try uploading the video again.");
   }
 
-  const updated = await markProcessing(videoId, { sizeBytes: size, invocationArn, outputPrefix });
+  const updated = await markProcessing(videoId, {
+    sizeBytes: size,
+    invocationArn: embedding.value,
+    outputPrefix,
+    mediaConvertJobId: previews.value,
+    frameIntervalSec: interval,
+  });
   if (!updated) throw new HttpError(404, "No such video.");
   return { video: toVideo(updated) };
 }

@@ -3,10 +3,14 @@ import "server-only";
 import { getEmbeddingJob, invocationJobId } from "./bedrock";
 import { EMBEDDING, PROCESSING, STALE_UPLOAD_AFTER_SEC } from "./config";
 import { query, toVectorLiteral, transaction } from "./db";
+import { getPreviewJob } from "./mediaconvert";
+import { findPreviews } from "./previews";
 import { bucketName, listKeys, parseS3Uri, readText } from "./s3";
-import { markFailed } from "./videos";
+import { markFailed, recordPreviews } from "./videos";
 
 // Nothing runs on a schedule on Amplify Hosting, so the video routes call this to move videos forward.
+// A video has two jobs, Nova's embeddings and MediaConvert's previews, and becomes ready once both
+// are collected. Videos from before previews have only the first.
 
 const RESULT_FILE = "segmented-embedding-result.json";
 
@@ -19,6 +23,9 @@ interface ClaimedVideo {
   id: string;
   nova_invocation_arn: string;
   nova_output_prefix: string | null;
+  embedded_at: Date | null;
+  mediaconvert_job_id: string | null;
+  previews_at: Date | null;
 }
 
 export async function advanceProcessing(options: { videoId?: string } = {}): Promise<void> {
@@ -47,35 +54,59 @@ export async function advanceProcessing(options: { videoId?: string } = {}): Pro
          order by checked_at nulls first
          limit $2
          for update skip locked)
-      returning v.id, v.nova_invocation_arn, v.nova_output_prefix`,
+      returning v.id, v.nova_invocation_arn, v.nova_output_prefix,
+                v.embedded_at, v.mediaconvert_job_id, v.previews_at`,
     [PROCESSING.checkIntervalSec, PROCESSING.maxChecksPerRequest, videoId],
   );
   if (claimed.length === 0) return;
 
-  const checks = await Promise.allSettled(
-    claimed.map(async (video) => ({ video, job: await getEmbeddingJob(video.nova_invocation_arn) })),
+  const checks = await Promise.all(
+    claimed.map(async (video) => {
+      const [nova, previews] = await Promise.allSettled([
+        video.embedded_at ? undefined : getEmbeddingJob(video.nova_invocation_arn),
+        video.mediaconvert_job_id && !video.previews_at ? getPreviewJob(video.mediaconvert_job_id) : undefined,
+      ]);
+      return { video, nova, previews };
+    }),
   );
 
   let collects = 0;
-  for (const check of checks) {
-    if (check.status === "rejected") {
-      console.error("GetAsyncInvoke failed", check.reason);
-      continue;
-    }
-    const { video, job } = check.value;
+  for (const { video, nova, previews } of checks) {
     try {
-      if (job.status === "Failed") {
-        await markFailed(video.id, `Processing failed: ${withoutArns(job.message)}`);
-      } else if (job.status === "Completed") {
+      if (previews.status === "rejected") {
+        console.error("GetJob failed", previews.reason);
+      } else if (previews.value?.status === "Failed") {
+        console.error(`Preview job for ${video.id} failed`, previews.value.detail);
+        await markFailed(video.id, `Processing failed: ${previews.value.reason}.`);
+        continue;
+      } else if (previews.value?.status === "Complete") {
+        await collectPreviews(video.id);
+      }
+
+      if (nova.status === "rejected") {
+        console.error("GetAsyncInvoke failed", nova.reason);
+      } else if (nova.value?.status === "Failed") {
+        await markFailed(video.id, `Processing failed: ${withoutArns(nova.value.message)}`);
+      } else if (nova.value?.status === "Completed") {
         if (collects >= PROCESSING.maxCollectsPerRequest) continue;
         if (Date.now() - started > PROCESSING.budgetMs) continue;
         collects += 1;
-        await collect(video, job.outputS3Uri);
+        await collect(video, nova.value.outputS3Uri);
       }
     } catch (error) {
       console.error(`Advancing video ${video.id} failed`, error);
     }
   }
+}
+
+/** One listing and one update, the same whichever request does it, so it needs no claim. */
+async function collectPreviews(videoId: string): Promise<void> {
+  const found = await findPreviews(videoId);
+  if (!found) {
+    await markFailed(videoId, "Processing finished, but its previews were not found.");
+    return;
+  }
+  await recordPreviews(videoId, found);
 }
 
 async function collect(video: ClaimedVideo, reportedOutputUri: string | undefined): Promise<void> {
@@ -131,7 +162,10 @@ async function storeSegments(videoId: string, segments: Segment[]): Promise<void
     }
     await client.query(
       `update public.videos
-          set status = 'ready', collecting_at = null, error = null
+          set embedded_at = now(),
+              collecting_at = null,
+              error = null,
+              status = case when mediaconvert_job_id is null or previews_at is not null then 'ready' else status end
         where id = $1 and status = 'processing'`,
       [videoId],
     );
