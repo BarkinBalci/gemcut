@@ -1,0 +1,45 @@
+/* Onyx (dark) theme. --font-sora, --font-instrument-sans and --font-jetbrains-mono come from next/font in the root layout. */
+:root {
+  color-scheme: dark;
+  --ground: #0d0e11;
+  --surface: #16171c;
+  --surface-2: #20222a;
+  --line: #2a2c34;
+  --line-strong: #6a6d79;
+  --ink: #f1f2f4;
+  --ink-muted: #a2a5b0;
+  --on-ink: #0d0e11;
+  --gem: #45e0b0;
+  --gem-deep: #1fa883;
+  --on-gem: #032319;
+  --carat: #e6c068;
+  --screen: #08090b;
+  --screen-2: #1d1f26;
+  --screen-3: #343743;
+  --scrim: #000000a6;
+  --on-scrim: #ffffff;
+  --gem-screen: #45e0b0;
+  --gem-deep-screen: #1fa883;
+  --find: #a99bff;
+  --find-soft: #a99bff33;
+  --on-find: #14112b;
+  --danger: #ff7a70;
+  --focus: var(--ink);
+  --font-display: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --cut-sm: 6px;
+  --cut-md: 12px;
+  --cut-lg: 24px;
+  --strip-height: 56px;
+  --bar-gap: 2px;
+}

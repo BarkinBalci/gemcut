@@ -15,6 +15,14 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 - Next.js project structure with the `src` folder: https://nextjs.org/docs/app/getting-started/project-structure
 - Amplify Gen 3 files: `amplify.jsonc`, `migrations/*.sql` (written by `aws amplifygen3 local init --type fullstack`)
 - Agent instructions: https://agents.md (this file; `CLAUDE.md` imports it)
+- CloudFormation templates: `infra/`
+
+## Infrastructure
+
+Amplify Gen 3 doesn't create S3 buckets or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them. The step-by-step commands are in `README.md`.
+
+- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket and the role the environment runs as, in full role-permissions mode.
+- Validate templates with `uvx cfn-lint infra/*.yaml`.
 
 ## Commands
 

@@ -1,0 +1,164 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Gemcut media bucket and Amplify environment role for one environment (stack gemcut-<EnvName>).
+
+Parameters:
+  EnvName:
+    Type: String
+    AllowedValues: [preview, production]
+    Description: Amplify Gen 3 environment.
+  AppName:
+    Type: String
+    Default: gemcut
+    AllowedPattern: "[a-z0-9-]+"
+    Description: Amplify Gen 3 app name, as in amplify.jsonc.
+
+Resources:
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "${AppName}-${EnvName}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: ExpireOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            ExpiredObjectDeleteMarker: true
+      # Any origin: every browser request needs a presigned URL that only the server signs.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, PUT, HEAD]
+            AllowedOrigins: ["*"]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+
+  MediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt MediaBucket.Arn
+              - !Sub "${MediaBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # Amplify's scoped Bedrock integration can't start async jobs (async-invoke/*),
+  # so the environment runs as this role in full role-permissions mode.
+  EnvironmentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvName}-amplify"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: amplifygen3.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}"
+      Policies:
+        - PolicyName: baseline
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PushLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/build:log-stream:*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/${EnvName}/runtime-logs.local:log-stream:*"
+              - Sid: CreateLogGroups
+                Effect: Allow
+                Action: logs:CreateLogGroup
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/build:*"
+                  - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/amplifygen3/${AppName}/${EnvName}/runtime-logs.local:*"
+              - Sid: CacheInvalidation
+                Effect: Allow
+                Action:
+                  - amplifygen3:StartCacheRevalidation
+                  - amplifygen3:ResetCache
+                Resource: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}/deployment/*"
+              - Sid: BackendConnect
+                Effect: Allow
+                Action: amplifygen3:Connect
+                Resource: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}/branch/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceAccount: !Ref AWS::AccountId
+              - Sid: BackendDatabaseToken
+                Effect: Allow
+                Action: signin:CreateOAuth2Token
+                Resource: !Sub "arn:${AWS::Partition}:signin:${AWS::Region}:${AWS::AccountId}:service-principal/amplifygen3.amazonaws.com"
+        - PolicyName: media
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Bedrock's async jobs read uploads and write results with this role's credentials.
+              - Sid: MediaObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                  - s3:ListMultipartUploadParts
+                Resource: !Sub "${MediaBucket.Arn}/*"
+              - Sid: MediaBucket
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:ListBucketMultipartUploads
+                Resource: !GetAtt MediaBucket.Arn
+              - Sid: NovaEmbeddings
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-multimodal-embeddings-v1:0"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:async-invoke/*"
+              - Sid: NovaAsyncJobs
+                Effect: Allow
+                Action: bedrock:GetAsyncInvoke
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:async-invoke/*"
+
+Outputs:
+  BucketName:
+    Value: !Ref MediaBucket
+  BucketArn:
+    Value: !GetAtt MediaBucket.Arn
+  EnvironmentRoleArn:
+    Value: !GetAtt EnvironmentRole.Arn
