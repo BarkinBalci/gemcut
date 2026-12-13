@@ -32,6 +32,21 @@ Amplify Gen 3 doesn't create S3 buckets or the role Nova's async jobs need, so `
 - `aws amplifygen3 local run`: the local backend (Postgres, sign-in, email catcher) plus the dev server; needs Docker
 - `aws amplifygen3 local migration create --description "..."`: a new schema migration
 
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests to `main` and on pushes to `main`, one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Run the same checks before pushing:
+
+```bash
+npm run lint
+npx next typegen && npx tsc --noEmit
+npm run build
+npm audit --omit=dev --audit-level=high
+uvx cfn-lint infra/*.yaml
+```
+
+- Add a new check as its own job, using a standard tool rather than custom scripts.
+- Pin every action to a full commit SHA with the version in a trailing comment, and keep the workflow's permissions read-only.
+
 ## Rules
 
 - Every schema change is a new file in `migrations/`; never edit one that has been applied. Tables go in `public`, and the same migration grants them, turns on row level security and adds their policies.
