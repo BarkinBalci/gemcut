@@ -58,24 +58,13 @@ jobs:
           # A change set left waiting keeps its name, so each attempt gets its own.
           change-set-name: gemcut-preview-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Summarize
+        if: steps.plan.outputs.has-changes == 'true'
         env:
-          HAS_CHANGES: ${{ steps.plan.outputs.has-changes }}
-          STACK_ID: ${{ steps.plan.outputs.stack-id }}
-          CHANGE_SET_ID: ${{ steps.plan.outputs.change-set-id }}
+          CHANGE_SET: ${{ steps.plan.outputs.change-set-name }}
           CHANGES: ${{ steps.plan.outputs.changes-markdown }}
         run: |
-          if [ "$HAS_CHANGES" != true ]; then
-            echo "No infrastructure changes." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          stack=$(jq -rn --arg v "$STACK_ID" '$v | @uri')
-          change_set=$(jq -rn --arg v "$CHANGE_SET_ID" '$v | @uri')
-          link="https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/changesets/changes?stackId=$stack&changeSetId=$change_set"
-          {
-            echo "Infrastructure changes are waiting. [Review and execute the change set]($link), wait for \`UPDATE_COMPLETE\`, then approve **Apply infrastructure**."
-            echo
-            echo "$CHANGES"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Execute change set \`$CHANGE_SET\` on [gemcut-preview](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks?filteringText=gemcut-preview), wait for \`UPDATE_COMPLETE\`, then approve **Apply infrastructure**." >> "$GITHUB_STEP_SUMMARY"
+          echo "$CHANGES" >> "$GITHUB_STEP_SUMMARY"
 
   infra-apply:
     name: Apply infrastructure
@@ -91,19 +80,11 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_CHANGE_SET_ROLE_ARN }}
           aws-region: us-east-1
+      # The waiter fails on a rolled-back update; nothing may still be waiting to execute.
       - name: Check the change set was executed
         run: |
-          waiting=$(aws cloudformation list-change-sets --stack-name gemcut-preview --query "length(Summaries[?ExecutionStatus=='AVAILABLE'])" --output text)
-          status=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].StackStatus" --output text)
-          echo "Change sets waiting: $waiting. Stack status: $status."
-          if [ "$waiting" != 0 ]; then
-            echo "::error::A change set on gemcut-preview hasn't been executed. Execute or delete it, then re-run this job."
-            exit 1
-          fi
-          if [[ $status != *_COMPLETE || $status == *ROLLBACK* ]]; then
-            echo "::error::gemcut-preview is $status. Re-run this job once the update completes."
-            exit 1
-          fi
+          aws cloudformation wait stack-update-complete --stack-name gemcut-preview
+          test -z "$(aws cloudformation list-change-sets --stack-name gemcut-preview --query "Summaries[?ExecutionStatus=='AVAILABLE'].ChangeSetName" --output text)"
 
   deploy:
     name: Deploy
@@ -116,9 +97,7 @@ jobs:
       && (needs.infra-apply.result == 'success' || needs.infra-apply.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: preview
-      url: ${{ steps.deploy.outputs.url }}
+    environment: preview
     permissions:
       contents: read
       id-token: write
@@ -148,23 +127,13 @@ jobs:
       # next.config.ts inlines the backend address and key into the browser bundle, so the build needs them.
       - name: Read preview's backend
         run: |
-          backend=$(aws amplifygen3 backend info --env preview --output json)
-          url=$(jq -er .BackendUrl <<< "$backend")
-          key=$(jq -er .PublishableKey <<< "$backend")
-          echo "::add-mask::$url"
-          echo "::add-mask::$key"
-          {
-            echo "AMPLIFY_BACKEND_URL=$url"
-            echo "AMPLIFY_BACKEND_PUBLISHABLE_KEY=$key"
-          } >> "$GITHUB_ENV"
+          url=$(aws amplifygen3 backend info --env preview --query BackendUrl --output text)
+          key=$(aws amplifygen3 backend info --env preview --query PublishableKey --output text)
+          test "$url" != None
+          test "$key" != None
+          printf 'AMPLIFY_BACKEND_URL=%s\nAMPLIFY_BACKEND_PUBLISHABLE_KEY=%s\n' "$url" "$key" >> "$GITHUB_ENV"
       # The build runs every dependency's code, so it gets no AWS credentials.
       - name: Build
         run: env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN npx @aws-amplifygen3/adapter-nextjs
       - name: Deploy
-        id: deploy
-        run: |
-          aws amplifygen3 deploy --env preview --prebuilt --output json > "$RUNNER_TEMP/deployment.json"
-          # The deploy has succeeded by here, so a URL it doesn't report shouldn't fail the job.
-          url=$(jq -r 'first(.Aliases[]? | select(.Type == "ENVIRONMENT") | .Url) // .DomainName // empty' "$RUNNER_TEMP/deployment.json" || true)
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Deployed to preview${url:+: $url}" >> "$GITHUB_STEP_SUMMARY"
+        run: aws amplifygen3 deploy --env preview --prebuilt

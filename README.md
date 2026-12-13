@@ -113,7 +113,7 @@ Each run then:
 
 1. Runs the CI checks.
 2. Creates a change set for `gemcut-preview` from `infra/environment.yaml`, with the parameters and tags of Deploy step 2. If nothing changed, it deletes the change set and goes on to deploy.
-3. If something changed, the run's summary links to the change set and **Apply infrastructure** waits for your approval. Open the link signed in to AWS, review the changes, choose **Execute change set**, and wait for `UPDATE_COMPLETE`. Then approve the job: it checks that no change set is still waiting and that the stack updated without a rollback, and fails otherwise. To stop the run instead, reject the job and delete the change set.
-4. Builds the app with `preview`'s variables and backend address, deploys it with `aws amplifygen3 deploy --prebuilt --env preview`, and puts the preview URL in the run's summary.
+3. If something changed, the run's summary names the change set and lists its changes, and **Apply infrastructure** waits for your approval. Open the stack from the summary's link signed in to AWS, review the change set under **Change sets**, choose **Execute change set**, and wait for `UPDATE_COMPLETE`. Then approve the job: it checks that no change set is still waiting and that the stack updated without a rollback, and fails otherwise. To stop the run instead, reject the job and delete the change set.
+4. Builds the app with `preview`'s variables and backend address, and deploys it with `aws amplifygen3 deploy --prebuilt --env preview`.
 
 Runs go one at a time. A push made while a run is waiting queues behind it, and a newer push replaces a run that is still queued.
