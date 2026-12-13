@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import type { SearchHit, Video } from "@/lib/api-types";
+import type { SearchHit, Video, VideoPreviews } from "@/lib/api-types";
 import { isAbort, searchVideo } from "@/lib/client/api";
 import { formatTimecode } from "@/lib/client/format";
 import { useVideo } from "@/lib/client/videos";
@@ -41,7 +41,9 @@ function VideoPage({ id }: { id: string }) {
   const { state, reload } = useVideo(id);
 
   if (state.kind === "ready") {
-    return <Workspace video={state.video} playbackUrl={state.playbackUrl} reload={reload} />;
+    return (
+      <Workspace video={state.video} playbackUrl={state.playbackUrl} previews={state.previews} reload={reload} />
+    );
   }
 
   return (
@@ -128,10 +130,12 @@ function TopBar({
 function Workspace({
   video,
   playbackUrl,
+  previews,
   reload,
 }: {
   video: Video;
   playbackUrl: string;
+  previews: VideoPreviews | null;
   reload: () => Promise<string | null>;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -196,6 +200,17 @@ function Workspace({
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
   }, [playing]);
+
+  // Set here, not as a prop, to read the position first: a fresh URL, or the playback copy once it
+  // exists, carries on from where the old one was.
+  useLayoutEffect(() => {
+    const element = videoRef.current;
+    if (!element || element.getAttribute("src") === playbackUrl) return;
+    if (element.currentSrc && !resumeAfterReload.current) {
+      resumeAfterReload.current = { time: element.currentTime, play: !element.paused };
+    }
+    element.src = playbackUrl;
+  }, [playbackUrl]);
 
   // Navigating away keeps this page mounted but hidden, and a hidden video keeps playing.
   useLayoutEffect(() => {
@@ -316,7 +331,7 @@ function Workspace({
             <div className="gc-frame vp-viewer">
               <video
                 ref={videoRef}
-                src={playbackUrl}
+                poster={previews?.frameUrls[0]}
                 preload="metadata"
                 playsInline
                 aria-label={video.name}
@@ -362,7 +377,14 @@ function Workspace({
           <SearchField {...searchProps} className="not-phone" />
         </div>
 
-        <Timeline duration={duration} time={time} hits={hits} onSeek={seek} onPlayFrom={playFrom} />
+        <Timeline
+          duration={duration}
+          time={time}
+          hits={hits}
+          previews={previews}
+          onSeek={seek}
+          onPlayFrom={playFrom}
+        />
       </main>
     </div>
   );

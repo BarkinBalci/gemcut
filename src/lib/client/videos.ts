@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Video } from "@/lib/api-types";
+import type { Video, VideoPreviews } from "@/lib/api-types";
 import { getVideo, isNotFound, listVideos } from "./api";
 import { onUploadComplete } from "./uploads";
 
@@ -105,7 +105,7 @@ export type VideoState =
   | { kind: "loading" }
   | { kind: "missing" }
   | { kind: "failed" }
-  | { kind: "ready"; video: Video; playbackUrl: string };
+  | { kind: "ready"; video: Video; playbackUrl: string; previews: VideoPreviews | null };
 
 export function useVideo(id: string) {
   const [state, setState] = useState<VideoState>({ kind: "loading" });
@@ -113,7 +113,7 @@ export function useVideo(id: string) {
   const load = useCallback(async () => {
     try {
       const data = await getVideo(id);
-      setState({ kind: "ready", video: data.video, playbackUrl: data.playbackUrl });
+      setState({ kind: "ready", video: data.video, playbackUrl: data.playbackUrl, previews: data.previews });
       return data.playbackUrl;
     } catch (error) {
       console.error("Couldn't load the video", error);
@@ -137,6 +137,11 @@ export function useVideo(id: string) {
       const { videos } = await listVideos();
       const fresh = videos.find((video) => video.id === id);
       if (!fresh) return;
+      // Done: load again for the playback copy and the previews.
+      if (fresh.status === "ready" || fresh.status === "failed") {
+        await load();
+        return;
+      }
       setState((current) => (current.kind === "ready" ? { ...current, video: fresh } : current));
     },
     { enabled: busy, fast: true },
