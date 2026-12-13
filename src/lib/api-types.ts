@@ -10,6 +10,8 @@ export interface Video {
   createdAt: string;
   /** Set when status is "failed". */
   error?: string;
+  /** In the list only: a short-lived URL of one frame, for ready videos that have previews. */
+  posterUrl?: string;
 }
 
 export interface CreateUploadRequest {
@@ -46,8 +48,19 @@ export interface ListVideosResponse {
 
 export interface GetVideoResponse {
   video: Video;
-  /** A short-lived URL for the <video> element. */
+  /** A short-lived URL for the <video> element: the H.264 playback copy once it exists, else the original. */
   playbackUrl: string;
+  /** Null until the preview job's outputs exist, and for videos uploaded before there were previews. */
+  previews: VideoPreviews | null;
+}
+
+/** Short-lived URLs of what the timeline draws. */
+export interface VideoPreviews {
+  /** A small mono MP3 of the soundtrack, decoded in the browser to draw the waveform. */
+  audioUrl: string;
+  /** Frame i (JPEG) shows the video at i × frameIntervalSec seconds. */
+  frameIntervalSec: number;
+  frameUrls: string[];
 }
 
 export interface SearchRequest {

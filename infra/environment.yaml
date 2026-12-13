@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Gemcut media bucket and Amplify environment role for one environment (stack gemcut-<EnvName>).
+Description: Gemcut media bucket, MediaConvert queue and role, and Amplify environment role for one environment (stack gemcut-<EnvName>).
 
 Parameters:
   EnvName:
@@ -44,6 +44,10 @@ Resources:
             NoncurrentVersionExpiration:
               NoncurrentDays: 7
             ExpiredObjectDeleteMarker: true
+          - Id: ExpireOriginalUploads
+            Status: Enabled
+            Prefix: uploads/
+            ExpirationInDays: 7
       # Any origin: every browser request needs a presigned URL that only the server signs.
       CorsConfiguration:
         CorsRules:
@@ -70,6 +74,50 @@ Resources:
             Condition:
               Bool:
                 aws:SecureTransport: "false"
+
+  # The environment's own queue, so the role's trust and the app's CreateJob can name it alone.
+  # On-demand queues cost nothing until a job runs.
+  MediaConvertQueue:
+    Type: AWS::MediaConvert::Queue
+    Properties:
+      Name: !Sub "${AppName}-${EnvName}"
+      Description: !Sub "MediaConvert jobs for ${AppName} ${EnvName}"
+      PricingPlan: ON_DEMAND
+      Status: ACTIVE
+
+  MediaConvertRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-${EnvName}-mediaconvert"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # MediaConvert's SourceArn is the job's queue:
+          # https://docs.aws.amazon.com/mediaconvert/latest/ug/cross-service-confused-deputy-prevention.html
+          - Effect: Allow
+            Principal:
+              Service: mediaconvert.amazonaws.com
+            Action:
+              - sts:AssumeRole
+              - sts:TagSession
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn: !GetAtt MediaConvertQueue.Arn
+      Policies:
+        - PolicyName: media
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadUploads
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${MediaBucket.Arn}/uploads/*"
+              - Sid: WritePreviews
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${MediaBucket.Arn}/media/*"
 
   # Amplify's scoped Bedrock integration can't start async jobs (async-invoke/*),
   # so the environment runs as this role in full role-permissions mode.
@@ -154,6 +202,45 @@ Resources:
                 Effect: Allow
                 Action: bedrock:GetAsyncInvoke
                 Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:async-invoke/*"
+        # Job ids aren't known ahead, so the app tags each job with its environment and reads only
+        # jobs carrying its own tag: MediaConvert scopes jobs no finer than that.
+        - PolicyName: previews
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: StartPreviewJobs
+                Effect: Allow
+                Action: mediaconvert:CreateJob
+                Resource: !GetAtt MediaConvertQueue.Arn
+              - Sid: TagPreviewJobs
+                Effect: Allow
+                Action: mediaconvert:TagResource
+                Resource: !Sub "arn:${AWS::Partition}:mediaconvert:${AWS::Region}:${AWS::AccountId}:jobs/*"
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/project: !Ref AppName
+                    aws:RequestTag/environment: !Ref EnvName
+                  ForAllValues:StringEquals:
+                    aws:TagKeys: [project, environment]
+              - Sid: ReadPreviewJobs
+                Effect: Allow
+                Action: mediaconvert:GetJob
+                Resource: !Sub "arn:${AWS::Partition}:mediaconvert:${AWS::Region}:${AWS::AccountId}:jobs/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/environment: !Ref EnvName
+              # The Service Authorization Reference lists ListJobs under the GetJob operation.
+              - Sid: ListQueueJobs
+                Effect: Allow
+                Action: mediaconvert:ListJobs
+                Resource: !GetAtt MediaConvertQueue.Arn
+              - Sid: PassMediaConvertRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt MediaConvertRole.Arn
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: mediaconvert.amazonaws.com
 
 Outputs:
   BucketName:
@@ -162,3 +249,7 @@ Outputs:
     Value: !GetAtt MediaBucket.Arn
   EnvironmentRoleArn:
     Value: !GetAtt EnvironmentRole.Arn
+  MediaConvertQueueArn:
+    Value: !GetAtt MediaConvertQueue.Arn
+  MediaConvertRoleArn:
+    Value: !GetAtt MediaConvertRole.Arn

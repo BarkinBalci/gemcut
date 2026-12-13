@@ -38,6 +38,7 @@ button.gc-upill { font: inherit; text-align: left; cursor: pointer; }
 .hm-st { display: flex; gap: var(--space-2); color: var(--ink); }
 .hm-st.is-fail { color: var(--danger); }
 .hm-card .gc-fbar { width: 100%; }
+.hm-card .gc-frame > img { object-fit: cover; }
 
 @media (max-width: 1199.98px) {
   .hm-main { padding: var(--space-6) var(--space-6) 104px; }
@@ -141,7 +142,8 @@ li.gc-sact { cursor: default; }
 .vp-tl { flex: none; }
 .vp-tl:has(.vp-seek:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .vp-scrub { position: relative; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.vp-band { height: 56px; border-radius: 4px; background: var(--screen); }
+.vp-film > span > img { object-fit: cover; }
+.vp-audio { box-shadow: inset 0 1px 0 #ffffff0d; }
 .vp-tl .gc-tl-lab.is-first { margin-left: 8px; }
 .vp-tl .gc-hit { top: 0; animation: pg-fade 160ms ease-out; }
 .vp-tl .gc-hit:hover { background: color-mix(in srgb, var(--find) 32%, transparent); }
@@ -163,5 +165,6 @@ li.gc-sact { cursor: default; }
   .vp-ctrl .gc-btn-icon { width: 40px; height: 40px; }
   .vp-ctrl .gc-tc .gc-mut { display: none; }
   .vp-tl { padding: 0; border-radius: 0; background: none; }
-  .vp-band { height: 48px; }
+  .vp-film { height: 48px; }
+  .vp-audio { height: 24px; padding-top: 3px; }
 }

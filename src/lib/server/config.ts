@@ -54,6 +54,21 @@ export function bedrockConfig() {
   };
 }
 
+/** Set by the environment's custom MediaConvert integration, or .env.local when run locally. */
+export function mediaConvertConfig() {
+  const queueArn = required("MEDIACONVERT_QUEUE_ARN");
+  return {
+    queueArn,
+    roleArn: required("MEDIACONVERT_ROLE_ARN"),
+    // arn:aws:mediaconvert:<region>:<account>:queues/<name>: jobs run in the queue's Region.
+    region: queueArn.split(":")[3] || storageConfig().region,
+    // Amplify sets both on deployed server code. Unset locally, where the developer's own
+    // credentials read jobs without tags.
+    app: optional("AMPLIFY_APP_NAME"),
+    environment: optional("AMPLIFY_ENVIRONMENT_NAME"),
+  };
+}
+
 export const VIDEO_EXTENSIONS: Record<(typeof UPLOAD_LIMITS.contentTypes)[number], string> = {
   "video/mp4": "mp4",
   "video/quicktime": "mov",
@@ -63,6 +78,8 @@ export const VIDEO_EXTENSIONS: Record<(typeof UPLOAD_LIMITS.contentTypes)[number
 export const S3_PREFIXES = {
   uploads: "uploads/",
   nova: "nova/",
+  /** The MediaConvert role writes here and nowhere else (infra/environment.yaml). */
+  media: "media/",
 } as const;
 
 /** Bytes per multipart part: 2 GiB is 128 parts, well inside S3's 10,000. */
@@ -71,6 +88,18 @@ export const UPLOAD_PART_SIZE = 16 * 1024 * 1024;
 export const UPLOAD_URL_TTL_SEC = 2 * 60 * 60;
 export const STALE_UPLOAD_AFTER_SEC = 6 * 60 * 60;
 export const PLAYBACK_URL_TTL_SEC = 4 * 60 * 60;
+/** Frames, posters and the waveform's audio are fetched as soon as a page shows them. */
+export const PREVIEW_URL_TTL_SEC = 60 * 60;
+
+export const PREVIEWS = {
+  /**
+   * At most this many frames per video. A 2560px-wide desktop timeline has about 33 cells, so each
+   * cell still gets its own frame; a phone's 6 cells load 6 of them.
+   */
+  maxFrames: 40,
+  /** The card's poster: a frame this far in, past fade-ins and black first frames. */
+  posterAt: 0.25,
+} as const;
 
 export const EMBEDDING = {
   dimension: 1024,

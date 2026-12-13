@@ -24,6 +24,13 @@ export interface VideoRow {
   owner_id: string | null;
   guest_key_hash: Buffer | null;
   created_at: Date;
+  embedded_at: Date | null;
+  mediaconvert_job_id: string | null;
+  frame_interval_sec: number | null;
+  previews_at: Date | null;
+  playback_key: string | null;
+  audio_key: string | null;
+  frame_keys: string[] | null;
 }
 
 export function toVideo(row: VideoRow): Video {
@@ -119,7 +126,13 @@ export async function claimGuestVideos(userId: string, keyHash: Buffer): Promise
 
 export async function markProcessing(
   id: string,
-  update: { sizeBytes: number; invocationArn: string; outputPrefix: string },
+  update: {
+    sizeBytes: number;
+    invocationArn: string;
+    outputPrefix: string;
+    mediaConvertJobId: string;
+    frameIntervalSec: number;
+  },
 ): Promise<VideoRow | undefined> {
   const { rows } = await query<VideoRow>(
     `update public.videos
@@ -128,13 +141,32 @@ export async function markProcessing(
             upload_id = null,
             nova_invocation_arn = $3,
             nova_output_prefix = $4,
+            mediaconvert_job_id = $5,
+            frame_interval_sec = $6,
             checked_at = now(),
             error = null
       where id = $1 and status = 'uploading'
       returning *`,
-    [id, update.sizeBytes, update.invocationArn, update.outputPrefix],
+    [id, update.sizeBytes, update.invocationArn, update.outputPrefix, update.mediaConvertJobId, update.frameIntervalSec],
   );
   return rows[0] ?? (await getVideoRow(id));
+}
+
+/** Ready once the segments are stored too; a request that stores them later finishes the video. */
+export async function recordPreviews(
+  id: string,
+  previews: { playbackKey: string; audioKey: string; frameKeys: string[] },
+): Promise<void> {
+  await query(
+    `update public.videos
+        set previews_at = now(),
+            playback_key = $2,
+            audio_key = $3,
+            frame_keys = $4,
+            status = case when embedded_at is not null then 'ready' else status end
+      where id = $1 and status = 'processing' and previews_at is null`,
+    [id, previews.playbackKey, previews.audioKey, previews.frameKeys],
+  );
 }
 
 const MAX_ERROR_CHARS = 500;

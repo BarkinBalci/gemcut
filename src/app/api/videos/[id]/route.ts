@@ -1,11 +1,10 @@
 import { connection } from "next/server";
 
 import type { GetVideoResponse } from "@/lib/api-types";
-import { PLAYBACK_URL_TTL_SEC } from "@/lib/server/config";
 import { handle, HttpError, json } from "@/lib/server/http";
 import { currentOwner } from "@/lib/server/identity";
+import { presignPlayback, presignPreviews } from "@/lib/server/previews";
 import { advanceProcessing } from "@/lib/server/processing";
-import { presignPlayback } from "@/lib/server/s3";
 import { getOwnedVideoRow, toVideo } from "@/lib/server/videos";
 
 export async function GET(
@@ -28,7 +27,7 @@ export async function GET(
       }
     }
 
-    const playbackUrl = await presignPlayback(row.s3_key, row.content_type, PLAYBACK_URL_TTL_SEC);
-    return json<GetVideoResponse>({ video: toVideo(row), playbackUrl });
+    const [playbackUrl, previews] = await Promise.all([presignPlayback(row), presignPreviews(row)]);
+    return json<GetVideoResponse>({ video: toVideo(row), playbackUrl, previews });
   });
 }

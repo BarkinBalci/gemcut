@@ -113,7 +113,7 @@ export async function deleteObject(key: string): Promise<void> {
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
-export async function presignPlayback(key: string, contentType: string, ttlSec: number): Promise<string> {
+export async function presignGet(key: string, ttlSec: number, contentType?: string): Promise<string> {
   return getSignedUrl(
     s3(),
     new GetObjectCommand({ Bucket: bucket(), Key: key, ResponseContentType: contentType }),

@@ -1,8 +1,9 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import type { SearchHit } from "@/lib/api-types";
+import type { SearchHit, VideoPreviews } from "@/lib/api-types";
 import { formatRulerLabel, formatTimecode } from "@/lib/client/format";
+import { Filmstrip, Waveform } from "./Tracks";
 
 const LABEL_STEPS_SEC = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
@@ -45,12 +46,14 @@ export function Timeline({
   duration,
   time,
   hits,
+  previews,
   onSeek,
   onPlayFrom,
 }: {
   duration: number;
   time: number;
   hits: readonly SearchHit[];
+  previews: VideoPreviews | null;
   onSeek: (seconds: number) => void;
   onPlayFrom: (seconds: number) => void;
 }) {
@@ -130,7 +133,8 @@ export function Timeline({
       >
         <Ruler duration={duration} width={width} />
         <div className="gc-tracks" ref={tracksRef}>
-          <div className="vp-band" aria-hidden="true" />
+          <Filmstrip duration={duration} previews={previews} />
+          <Waveform audioUrl={previews?.audioUrl} />
           {hitButtons}
           <span className="gc-phd" style={{ left: `${percent(time)}%` }} aria-hidden="true">
             <b />
