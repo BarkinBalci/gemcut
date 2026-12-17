@@ -105,5 +105,5 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
-      - name: Deploy, with Amplify building the app
+      - name: Deploy
         run: aws amplifygen3 deploy --env "$ENVIRONMENT"
