@@ -1,0 +1,109 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.event_name == 'push' && 'production' || 'preview' }}
+  cancel-in-progress: false
+
+env:
+  ENVIRONMENT: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+  STACK: gemcut-${{ github.event_name == 'push' && 'production' || 'preview' }}
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
+  change-set:
+    name: Create change set
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      deployment: false
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      has-changes: ${{ steps.change-set.outputs.has-changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign in to AWS with the change-set role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_CHANGE_SET_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Create a change set for the stack
+        id: change-set
+        uses: aws-actions/aws-cloudformation-github-deploy@a823148f037b17e29963401f91e0fe7291324c87 # v2.3.0
+        with:
+          mode: create-only
+          name: ${{ env.STACK }}
+          template: infra/environment.yaml
+          parameter-overrides: EnvName=${{ env.ENVIRONMENT }}
+          capabilities: CAPABILITY_NAMED_IAM
+          tags: |
+            project: gemcut
+            environment: ${{ env.ENVIRONMENT }}
+          change-set-name: ${{ env.STACK }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Execute the change set in the CloudFormation console, then approve this job.
+  change-set-executed:
+    name: Confirm change set executed
+    needs: change-set
+    if: needs.change-set.outputs.has-changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: ${{ github.event_name == 'push' && 'production-infra' || 'preview-infra' }}
+      deployment: false
+    permissions:
+      id-token: write
+    steps:
+      - name: Sign in to AWS with the change-set role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_CHANGE_SET_ROLE_ARN }}
+          aws-region: us-east-1
+      # The waiter alone passes on an unexecuted change set; the second line catches that.
+      - name: Check the stack updated and no change set is waiting
+        run: |
+          aws cloudformation wait stack-update-complete --stack-name "$STACK"
+          test -z "$(aws cloudformation list-change-sets --stack-name "$STACK" --query "Summaries[?ExecutionStatus=='AVAILABLE'].ChangeSetName" --output text)"
+
+  deploy:
+    name: Deploy app
+    needs: [change-set, change-set-executed]
+    if: >-
+      !cancelled()
+      && needs.change-set.result == 'success'
+      && (needs.change-set-executed.result == 'success' || needs.change-set-executed.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign in to AWS with the deploy role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Deploy
+        run: aws amplifygen3 deploy --env "$ENVIRONMENT"

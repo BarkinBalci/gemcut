@@ -5,7 +5,7 @@ Gemcut finds the moment you type in your own videos, lets you cut it, and shares
 ## Stack
 
 - **App:** Next.js 16 (App Router) and TypeScript, in `src/`.
-- **Platform:** AWS Amplify Gen 3 in `us-east-1`: hosting, the Postgres backend, sign-in (Google, email code, passkey) and the Data API. App settings live in `amplify.jsonc`; the schema lives in `migrations/`.
+- **Platform:** AWS Amplify Gen 3 in `us-east-1`: hosting, the Postgres backend, sign-in (email code, and passkeys locally) and the Data API. App settings live in `amplify.jsonc`; the schema lives in `migrations/`.
 - **Environments:** `preview` and `production`, set in `amplify.jsonc`.
 
 ## Layout
@@ -15,15 +15,17 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 - Next.js project structure with the `src` folder: https://nextjs.org/docs/app/getting-started/project-structure
 - Amplify Gen 3 files: `amplify.jsonc`, `migrations/*.sql` (written by `aws amplifygen3 local init --type fullstack`)
 - Agent instructions: https://agents.md (this file; `CLAUDE.md` imports it)
+- Human guides: `README.md` (features, how it works, quickstart, deploying in brief) and the guides it links to in `docs/`: `local-development.md`, `environments.md`, `continuous-deployment.md`
 - CloudFormation templates: `infra/`
 
 ## Infrastructure
 
-Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them and Amplify's own commands connect them: an `s3` integration for the bucket, and a `custom` one that hands the app the MediaConvert queue and role (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`). The step-by-step commands are in `README.md`.
+Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them. The environment stack also creates the bucket's `s3` and Nova's `bedrock` Amplify integrations and connects them to the environment (`AWS::AmplifyGen3::IntegrationConfiguration` and `IntegrationConnection`). MediaConvert stays a `custom` integration connected with the CLI (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`), because a custom integration needs the environment's full mode, which `env edit` sets after the stack has made its role. `docs/environments.md` has the commands.
 
-- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), and the role the environment runs as, in full role-permissions mode.
-- Every stack is deployed with `--tags project=gemcut environment=<env>`, which CloudFormation copies onto its resources; MediaConvert jobs carry the same two tags.
-- Validate templates with `uvx cfn-lint infra/*.yaml`.
+- `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), the role the environment runs as, in full role-permissions mode, and the `gemcut_<env>_media` and `gemcut_<env>_nova` integrations.
+- `infra/github.yaml` (stack `gemcut-github`, deployed once): GitHub's OIDC provider and the two roles the CD workflow assumes (see Deploys).
+- Every environment stack is deployed with `--tags project=gemcut environment=<env>`, which CloudFormation copies onto its resources; MediaConvert jobs carry the same two tags. `gemcut-github` carries `project=gemcut`.
+- Validate templates with `npm run lint:infra`.
 
 ## Commands
 
@@ -32,21 +34,27 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 - `npm run lint`: ESLint
 - `aws amplifygen3 local run`: the local backend (Postgres, sign-in, email catcher) plus the dev server; needs Docker
 - `aws amplifygen3 local migration create --description "..."`: a new schema migration
+- `npm run check`: every CI check (`lint`, `typecheck`, `build`, `audit`, `lint:infra`)
+- One-time setup commands (an environment, `.env.local`, the pipeline) are plain commands in `docs/`, not npm scripts: npm scripts are for commands run often.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests to `main` and on pushes to `main`, one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Run the same checks before pushing:
+`.github/workflows/ci.yml` runs on pull requests to `main` and whenever `cd.yml` calls it (`workflow_call`), which covers every push to `main`; one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Each job runs the npm script of the same check (`lint`, `typecheck`, `build`, `audit`, `lint:infra`), so CI and local runs use the same commands. Run them all before pushing:
 
 ```bash
-npm run lint
-npx next typegen && npx tsc --noEmit
-npm run build
-npm audit --omit=dev --audit-level=high
-uvx cfn-lint infra/*.yaml
+npm run check
 ```
 
-- Add a new check as its own job, using a standard tool rather than custom scripts.
-- Pin every action to a full commit SHA with the version in a trailing comment, and keep the workflow's permissions read-only.
+- Add a new check as an npm script and its own CI job that runs it, using a standard tool rather than custom logic.
+- Pin every action to a full commit SHA with the version in a trailing comment, and keep each workflow's permissions read-only. Only jobs that sign in to AWS add `id-token: write`.
+
+## Deploys
+
+`.github/workflows/cd.yml` deploys `production` on every push to `main` and `preview` from Run workflow, on any branch, one run per environment at a time. It runs the CI checks (`ci.yml`), then three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (`aws amplifygen3 deploy --env <environment>`: Amplify builds the app, as AWS's GitHub Actions guide recommends when CI doesn't test its own build). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. `docs/continuous-deployment.md` explains a run, approvals and the one-time setup.
+
+- The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment.
+- The deploy role holds only `amplifygen3` actions, for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.
+- Amplify's builds count toward the plan's compute (Basic: 5 vCPU-hours a month, shared with the app's server code).
 
 ## Rules
 

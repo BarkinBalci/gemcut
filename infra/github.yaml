@@ -1,0 +1,173 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: GitHub OIDC provider and the roles GitHub Actions assumes to deploy Gemcut and to create its CloudFormation change sets (stack gemcut-github).
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    AllowedPattern: "[A-Za-z0-9_.-]+(@[0-9]+)?/[A-Za-z0-9_.-]+(@[0-9]+)?"
+    Description: Repository as its OIDC sub claim names it, without the repo prefix, such as owner@123/name@456 (immutable subject claims) or owner/name (legacy ones).
+  AppName:
+    Type: String
+    Default: gemcut
+    AllowedPattern: "[a-z0-9-]+"
+    Description: Amplify Gen 3 app name, as in amplify.jsonc.
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Whether to create GitHub's OIDC provider. Set false when the account already has one.
+
+Conditions:
+  NewOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  # No ThumbprintList: IAM checks GitHub's certificate against its own trusted root CAs.
+  # https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc_verify-thumbprint.html
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # The amplifygen3 actions deploying calls (traced from AWS CLI 2.43),
+  # scoped as in https://docs.aws.amazon.com/amplify/latest/userguide/security_iam_backend.html.
+  # No amplifygen3:Connect: it is service_role and bypasses row level security, so the database lint
+  # that deploy runs afterwards is skipped with a warning.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-github-deploy"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - NewOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubRepo}:environment:preview"
+                  - !Sub "repo:${GitHubRepo}:environment:production"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadApp
+                Effect: Allow
+                Action: amplifygen3:GetApp
+                Resource: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}"
+              # CreateSourceUpload and ListIntegrationConnections have no resource type.
+              - Sid: NoResourceType
+                Effect: Allow
+                Action:
+                  - amplifygen3:CreateSourceUpload
+                  - amplifygen3:ListIntegrationConnections
+                Resource: "*"
+              - Sid: Environment
+                Effect: Allow
+                Action:
+                  - amplifygen3:CreateDeployment
+                  - amplifygen3:ListBranches
+                  - amplifygen3:ListAliases
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production"
+              - Sid: Deployments
+                Effect: Allow
+                Action: amplifygen3:GetDeployment
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/deployment/*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/deployment/*"
+              - Sid: Aliases
+                Effect: Allow
+                Action: amplifygen3:GetAlias
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/alias/*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/alias/*"
+              - Sid: BackendBranches
+                Effect: Allow
+                Action: amplifygen3:GetBranch
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/branch/*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/branch/*"
+              # Integration configurations belong to the account, so their name is the only scope.
+              - Sid: Integrations
+                Effect: Allow
+                Action: amplifygen3:GetIntegrationConfiguration
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:integration-configuration/${AppName}_preview_*"
+                  - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:integration-configuration/${AppName}_production_*"
+
+  # Creates change sets but can't execute them: ExecuteChangeSet is left out on purpose.
+  ChangeSetRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AppName}-github-change-sets"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - NewOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubRepo}:environment:preview"
+                  - !Sub "repo:${GitHubRepo}:environment:production"
+                  - !Sub "repo:${GitHubRepo}:environment:preview-infra"
+                  - !Sub "repo:${GitHubRepo}:environment:production-infra"
+      Policies:
+        - PolicyName: change-sets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ChangeSets
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ListChangeSets
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-preview/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-production/*"
+              - Sid: ChangeSetEvents
+                Effect: Allow
+                Action: cloudformation:DescribeEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-preview-*/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-production-*/*"
+              # CreateChangeSet with Tags also needs TagResource; CreateAction limits it to that call.
+              # https://docs.aws.amazon.com/service-authorization/latest/reference/list_cloudformation.html
+              - Sid: TagOnCreate
+                Effect: Allow
+                Action: cloudformation:TagResource
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-preview/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppName}-production/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-preview-*/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/${AppName}-production-*/*"
+                Condition:
+                  StringEquals:
+                    cloudformation:CreateAction: CreateChangeSet
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+  ChangeSetRoleArn:
+    Value: !GetAtt ChangeSetRole.Arn

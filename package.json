@@ -2,11 +2,18 @@
   "name": "gemcut",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "lint:infra": "uvx cfn-lint@1.63.0 infra/*.yaml",
+    "check": "npm run lint && npm run typecheck && npm run build && npm run audit && npm run lint:infra"
   },
   "dependencies": {
     "@aws-amplifygen3/auth-js": "^1.0.0",

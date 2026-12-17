@@ -1,81 +1,46 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/brand/gemcut-logo.svg">
-    <img src="public/brand/gemcut-logo-pearl.svg" alt="Gemcut" height="42">
-  </picture>
-</p>
+<div align="center">
 
-<p align="center">
-  <a href="https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml"><img src="https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/gemcut-logo.svg">
+  <img alt="Gemcut" src="public/brand/gemcut-logo-pearl.svg" height="42">
+</picture>
 
-Find the moment you want in your own videos, cut it out cleanly, and share it. Built on AWS Amplify Gen 3.
+<p>Find the moment you want in your own videos, cut it out cleanly, and share it.</p>
 
-## Prerequisites
+[![CI](https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml) [![CD](https://github.com/BarkinBalci/gemcut/actions/workflows/cd.yml/badge.svg?branch=main)](https://github.com/BarkinBalci/gemcut/actions/workflows/cd.yml) [![Node version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FBarkinBalci%2Fgemcut%2Fmain%2Fpackage.json&query=%24.engines.node&label=node)](package.json) [![License](https://img.shields.io/github/license/BarkinBalci/gemcut)](LICENSE)
 
-- [Node.js](https://nodejs.org/) 22.12 or later, with npm
-- [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) with the `aws amplifygen3` commands (tested with 2.43)
-- [Docker](https://docs.docker.com/get-docker/), for the local backend. With Docker Desktop on Windows, turn on WSL integration for your distro.
-- An AWS account, signed in with `aws login`, using Region `us-east-1`
+</div>
 
-## Run locally
+## Features
+
+- Upload a video (up to 10 minutes, 2 GB) without an account; it moves to your account when you sign in
+- Type what you're looking for and see the matching moments marked on the timeline
+- Play from any match, with frames and the audio waveform on the timeline
+- Sign in with a code sent to your email
+
+## How it works
+
+A Next.js app on AWS Amplify Gen 3, with Amplify's Postgres (pgvector) and sign-in. Videos upload straight to Amazon S3. Amazon Nova 2 Multimodal Embeddings on Bedrock indexes each video in 3-second segments for search, and AWS Elemental MediaConvert makes the playback copy, frames and waveform audio. CloudFormation holds the infrastructure in `infra/`.
+
+## Quickstart
+
+You need Node.js 22.12+, the AWS CLI 2.43+ signed in to `us-east-1`, Docker, and [uv](https://docs.astral.sh/uv/) for the checks.
 
 ```bash
 npm ci
 aws amplifygen3 local run
 ```
 
-`local run` starts the local backend (Postgres, sign-in and an email catcher), applies `migrations/`, and starts the Next.js dev server.
+The app runs on http://localhost:3000 and sign-in codes arrive at http://localhost:8025. Uploads and search use AWS: see [local development](docs/local-development.md).
 
-Uploads go to the `preview` media bucket and its MediaConvert queue, so deploy `preview` first (below), then point the app at them. Your own AWS sign-in starts the jobs, so it needs permission to pass the MediaConvert role:
+## Deploying
 
-```bash
-bucket=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text)
-queue_arn=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].Outputs[?OutputKey=='MediaConvertQueueArn'].OutputValue" --output text)
-mediaconvert_role_arn=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].Outputs[?OutputKey=='MediaConvertRoleArn'].OutputValue" --output text)
-printf 'BUCKET_NAME=%s\nBUCKET_REGION=us-east-1\nMEDIACONVERT_QUEUE_ARN=%s\nMEDIACONVERT_ROLE_ARN=%s\n' "$bucket" "$queue_arn" "$mediaconvert_role_arn" > .env.local
-```
+There are two environments, `preview` and `production`. Each is [set up once by hand](docs/environments.md). After that, GitHub Actions deploys `production` on every push to `main`, and a branch to `preview` from **Run workflow**. Infrastructure changes arrive as a CloudFormation change set that you execute in AWS: see [continuous deployment](docs/continuous-deployment.md).
 
-## Deploy
+## Contributing
 
-Run these in order, in one shell. Start by naming the environment, `preview` or `production`:
+Run `npm run check` before you push; CI runs the same checks. Schema changes are new files in `migrations/`. Commits follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), and `main` keeps a linear history.
 
-```bash
-env=preview
-```
+## License
 
-1. Create the Amplify app with both environments from `amplify.jsonc`. Once it exists, this stops with `App 'gemcut' already exists` and changes nothing:
-
-   ```bash
-   aws amplifygen3 create --name gemcut
-   ```
-
-2. Create the media bucket, the MediaConvert queue and the role MediaConvert assumes, and the environment's role, and read their ARNs from the stack's outputs:
-
-   ```bash
-   aws cloudformation deploy --template-file infra/environment.yaml --stack-name gemcut-$env --parameter-overrides EnvName=$env --capabilities CAPABILITY_NAMED_IAM --tags project=gemcut environment=$env
-   bucket_arn=$(aws cloudformation describe-stacks --stack-name gemcut-$env --query "Stacks[0].Outputs[?OutputKey=='BucketArn'].OutputValue" --output text)
-   role_arn=$(aws cloudformation describe-stacks --stack-name gemcut-$env --query "Stacks[0].Outputs[?OutputKey=='EnvironmentRoleArn'].OutputValue" --output text)
-   queue_arn=$(aws cloudformation describe-stacks --stack-name gemcut-$env --query "Stacks[0].Outputs[?OutputKey=='MediaConvertQueueArn'].OutputValue" --output text)
-   mediaconvert_role_arn=$(aws cloudformation describe-stacks --stack-name gemcut-$env --query "Stacks[0].Outputs[?OutputKey=='MediaConvertRoleArn'].OutputValue" --output text)
-   ```
-
-3. Run the environment as that role. Full role-permissions mode gives the app the role's permissions, which Nova's async jobs and MediaConvert need:
-
-   ```bash
-   aws amplifygen3 env edit --app gemcut --env $env --role-arn "$role_arn" --role-permissions-mode full
-   ```
-
-4. Connect the bucket, Nova 2 embeddings on Bedrock, and MediaConvert. MediaConvert has no typed integration, so a custom one hands the app its queue and role. It passes variables, so running it a second time stops with `already exists`; `aws amplifygen3 integration connect --name gemcut_${env}_mediaconvert --app gemcut --env $env` connects the one that exists:
-
-   ```bash
-   aws amplifygen3 integration connect s3 --name gemcut_${env}_media --arn "$bucket_arn" --app gemcut --env $env
-   aws amplifygen3 integration connect bedrock --name gemcut_${env}_nova --arn arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-2-multimodal-embeddings-v1:0 --app gemcut --env $env
-   aws amplifygen3 integration connect custom --name gemcut_${env}_mediaconvert --arn "$queue_arn" --integ-env-var MEDIACONVERT_QUEUE_ARN="$queue_arn" --integ-env-var MEDIACONVERT_ROLE_ARN="$mediaconvert_role_arn" --app gemcut --env $env
-   ```
-
-5. Deploy:
-
-   ```bash
-   aws amplifygen3 deploy --env $env
-   ```
+[MIT](LICENSE)
