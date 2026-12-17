@@ -49,15 +49,8 @@ jobs:
             project: gemcut
             environment: ${{ inputs.environment }}
           change-set-name: ${{ env.STACK }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Summarize
-        if: steps.plan.outputs.has-changes == 'true'
-        env:
-          CHANGE_SET: ${{ steps.plan.outputs.change-set-name }}
-          CHANGES: ${{ steps.plan.outputs.changes-markdown }}
-        run: |
-          echo "Execute change set \`$CHANGE_SET\` on [$STACK](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks?filteringText=$STACK), wait for \`UPDATE_COMPLETE\`, then approve **Apply infrastructure**." >> "$GITHUB_STEP_SUMMARY"
-          echo "$CHANGES" >> "$GITHUB_STEP_SUMMARY"
 
+  # Execute the waiting change set in the CloudFormation console before approving this job.
   infra-apply:
     name: Apply infrastructure
     needs: infra-plan

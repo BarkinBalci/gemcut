@@ -50,7 +50,7 @@ For the environment it deploys, each run:
 
 1. Runs the CI checks.
 2. Creates a change set for `gemcut-<env>` from `infra/environment.yaml`, with the parameters and tags of [step 2 of setting up an environment](environments.md). If nothing changed, it deletes the change set and goes on to deploy.
-3. If something changed, the run's summary names the change set and lists its changes, and **Apply infrastructure** waits for your approval. Open the stack from the summary's link signed in to AWS, review the change set under **Change sets**, choose **Execute change set**, and wait for `UPDATE_COMPLETE`. Then approve the job: it checks that no change set is still waiting and that the stack updated without a rollback, and fails otherwise. To stop the run instead, reject the job and delete the change set.
+3. If something changed, **Apply infrastructure** waits for your approval. Signed in to AWS, open the `gemcut-<env>` stack in the CloudFormation console, review the waiting change set under **Change sets**, choose **Execute change set**, and wait for `UPDATE_COMPLETE`. Then approve the job: it checks that no change set is still waiting and that the stack updated without a rollback, and fails otherwise. To stop the run instead, reject the job and delete the change set.
 4. Builds the app with the environment's variables and backend address, deploys it with `aws amplifygen3 deploy --prebuilt --env <env>`, and records the deployment, with the environment's URL, under the repository's **Deployments**.
 
 Runs for the same environment go one at a time. A push made while a run is waiting queues behind it, and a newer push replaces a run that is still queued.
