@@ -3,7 +3,6 @@ name: CD
 on:
   push:
     branches: [main]
-  # Pushes to main deploy production; Run workflow deploys any branch to the environment picked.
   workflow_dispatch:
     inputs:
       environment:
@@ -22,7 +21,6 @@ concurrency:
 jobs:
   ci:
     name: CI
-    # `$/` would be preferred, but actionlint can't parse it yet (rhysd/actionlint#711).
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
