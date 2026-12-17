@@ -10,9 +10,10 @@ on:
 permissions:
   contents: read
 
+# Only pull requests cancel superseded runs: from CD, a cancel would cut another environment's deploy short.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: 1

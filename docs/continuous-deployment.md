@@ -1,0 +1,51 @@
+# Continuous deployment
+
+The details behind the README's [Continuous integration and deployment](../README.md#continuous-integration-and-deployment): approving infrastructure changes, how GitHub signs in to AWS, and the one-time setup.
+
+## Approving infrastructure changes
+
+The environment stack creates IAM roles, so whoever can apply it can grant any AWS permission. That's why the pipeline never holds IAM rights: it can create a change set but not execute it. You review and execute the change set with your own AWS sign-in, then let the run go on:
+
+1. In the CloudFormation console, open the stack `gemcut-<env>`, then **Change sets**, then the run's change set, named `gemcut-<env>-<run ID>-<attempt>`.
+2. Review the changes, choose **Execute change set**, and wait for the stack to reach `UPDATE_COMPLETE`.
+3. In the GitHub run, choose **Review deployments**, select `<env>-infra` and approve.
+
+The job then checks that the update finished without rolling back and that no change set is still waiting, and the app deploys. Rejecting the job stops the run before the deploy. Delete any change set you won't execute: the check fails while one is waiting.
+
+## How GitHub signs in to AWS
+
+No AWS keys are stored in GitHub. Each job that needs AWS gets short-lived credentials through GitHub's OIDC provider, for one of two roles from `infra/github.yaml`:
+
+- **The change-set role** creates, reads and deletes change sets on the two environment stacks. It has no `ExecuteChangeSet` and no IAM actions.
+- **The deploy role** has only the `aws amplifygen3` actions that Deploy app calls, on `preview` and `production`. It has no IAM actions either.
+
+Both roles trust only your repository's GitHub environments: `preview` and `production`, plus `preview-infra` and `production-infra` for the change-set role. That's why every job that signs in runs in one. Deploy app installs dependencies before it has credentials and builds with them removed, so dependency code never sees them.
+
+## One-time setup
+
+Continuous deployment needs three things the workflows can't make for themselves:
+
+- **AWS has to trust GitHub:** the stack `gemcut-github`, with GitHub's OIDC provider and the two roles, trusted by your repository alone.
+- **The workflows have to know the roles:** their ARNs, in the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`.
+- **GitHub has to hold the gates:** environments with the approvals and branch rules below.
+
+[Set up both environments](../README.md#set-up-an-environment) first. Then:
+
+1. Create the stack and the variables. `cd:stack` asks GitHub for your repository's OIDC subject. If the account already has GitHub's OIDC provider, run `npm run cd:stack -- CreateOidcProvider=false` instead.
+
+   ```bash
+   npm run cd:stack
+   npm run cd:variables
+   ```
+
+2. In the repository's **Settings → Environments**, create:
+   - `preview`, with no rules;
+   - `production`, limited to the `main` branch, with yourself as a required reviewer if you want to approve every production deploy;
+   - `preview-infra`, with yourself as a required reviewer;
+   - `production-infra`, with yourself as a required reviewer, limited to the `main` branch.
+
+From then on, every push to `main` deploys `production`.
+
+## Known issue: the runner's AWS CLI
+
+Deploy app uses the AWS CLI in GitHub's Ubuntu image. `aws amplifygen3` needs 2.43.0 or later, and the current image has 2.42.5. Until GitHub ships a newer image, deploy runs fail at the first `aws amplifygen3` command.
