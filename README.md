@@ -35,16 +35,47 @@ You need:
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) 2.43 or later, for the `aws amplifygen3` commands
 - [Docker](https://docs.docker.com/get-docker/), for the local backend. With Docker Desktop on Windows, turn on WSL integration for your distro.
 - An AWS account, signed in with `aws login`, using Region `us-east-1`
+- For continuous deployment, the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login` as a repository admin
 
-Then start the local backend and the dev server, and open http://localhost:3000:
+Start the local backend (Postgres, sign-in and an email catcher), apply `migrations/` and start the dev server on http://localhost:3000:
 
 ```bash
 npm ci
 aws amplifygen3 local run
 ```
 
-Sign-in works locally out of the box. Uploads and search use a deployed environment's bucket and AWS services: [Local development](docs/local-development.md) shows how to point the app at them.
+- **Sign-in:** codes arrive in the email catcher at http://localhost:8025. Passkeys work on `localhost`.
+- **Uploads and search** use `preview`'s bucket and MediaConvert queue, with your own AWS sign-in. Once `preview` is [deployed](#deploying), write their names into `.env.local` with `npm run local:env`.
+- **Database:** Postgres listens on `localhost:5432` as `amplify_admin`, database `amplify`. `aws amplifygen3 local db token --output text --query data.uri` prints the connection URL for a database client.
 
 ## Deploying
 
-There are two environments, `preview` and `production`. Each one is [set up once by hand](docs/environments.md). After that, [GitHub Actions](docs/continuous-deployment.md) deploys `production` on every push to `main`, and any branch to `preview` when you start it. Changes to the infrastructure wait for you: the pipeline proposes them as a CloudFormation change set, and you apply it in AWS before the app deploys.
+There are two environments, `preview` and `production`. Set each one up once by hand; the commands are npm scripts, shown in full in `package.json`:
+
+```bash
+npm run app:create              # once: the Amplify app with both environments
+export GEMCUT_ENV=preview       # or production
+npm run env:stack               # bucket, MediaConvert queue and roles, S3 and Bedrock integrations
+npm run env:role                # run the environment as the stack's role, in full mode
+npm run env:mediaconvert        # first time only: MediaConvert's custom integration
+npm run env:deploy
+```
+
+`app:create` stops with `App 'gemcut' already exists` once the app exists, and changes nothing.
+
+## Continuous deployment
+
+GitHub Actions deploys `production` on every push to `main`. **Actions → CD → Run workflow** deploys any branch to `preview`, or `main` to `production` again. It signs in to AWS with GitHub's OIDC token, so no AWS keys are stored in GitHub, and its roles can't change IAM or apply infrastructure changes: you do that yourself.
+
+Once both environments are set up:
+
+1. Create GitHub's OIDC provider and the pipeline's two roles, and give the workflow their ARNs. Add `-- CreateOidcProvider=false` to `cd:stack` if the account already has GitHub's OIDC provider:
+
+   ```bash
+   npm run cd:stack
+   npm run cd:variables
+   ```
+
+2. In the repository's **Settings → Environments**, create `preview-infra` and `production-infra` with yourself as a required reviewer, and limit `production` and `production-infra` to the `main` branch. Add yourself as a reviewer of `production` too if you want to approve every production deploy.
+
+Each run checks the code, then proposes infrastructure changes as a CloudFormation change set for `gemcut-<env>`. If there are any, **Apply infrastructure** waits: open the stack in the CloudFormation console, execute the change set, wait for `UPDATE_COMPLETE`, then approve the job. It then builds the app and deploys it with `aws amplifygen3 deploy --prebuilt`, and the deploy shows up under the repository's **Deployments** with its URL. Runs for the same environment go one at a time.
