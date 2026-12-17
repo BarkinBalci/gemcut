@@ -1,6 +1,6 @@
 # Setting up an environment
 
-Each environment, `preview` and `production`, is set up once by hand, `preview` first: local uploads use it too. The README's [Set up an environment](../README.md#set-up-an-environment) explains what each step is for. Run these in order, in one shell, with your AWS sign-in:
+Each environment, `preview` and `production`, is set up once by hand, `preview` first: local uploads use it too. Run these in order, in one shell, with your AWS sign-in:
 
 1. Create the Amplify app `gemcut` with both environments from `amplify.jsonc`. Once the app exists, this stops with `App 'gemcut' already exists` and changes nothing:
 

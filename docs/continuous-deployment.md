@@ -1,6 +1,15 @@
 # Continuous deployment
 
-The details behind the README's [Continuous integration and deployment](../README.md#continuous-integration-and-deployment): approving infrastructure changes, how GitHub signs in to AWS, and the one-time setup.
+GitHub Actions checks every pull request and deploys the two environments, with two workflows in `.github/workflows/`:
+
+- **`ci.yml`** runs the checks, one job each: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests, Dependency review. They're the npm scripts `npm run check` runs.
+- **`cd.yml`** runs on every push to `main`, deploying `production`, and from **Actions → CD → Run workflow**, deploying the branch you pick to `preview`. Runs for the same environment go one at a time.
+
+After the checks, `cd.yml` runs three jobs:
+
+1. **Create change set** compares `infra/environment.yaml` with the stack `gemcut-<env>`. With no difference, the empty change set is deleted and the run goes straight to the deploy.
+2. **Confirm change set executed** runs only when there are changes, and waits for you: see [Approving infrastructure changes](#approving-infrastructure-changes).
+3. **Deploy app** runs `aws amplifygen3 deploy`. Amplify builds the app with the environment's variables, applies new migrations and starts serving it. Builds count toward the Amplify plan's compute; the free Basic plan has 5 vCPU-hours a month, shared with the app's server code.
 
 ## Approving infrastructure changes
 
@@ -29,7 +38,7 @@ Continuous deployment needs three things the workflows can't make for themselves
 - **The workflows have to know the roles:** their ARNs, in the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`.
 - **GitHub has to hold the gates:** environments with the approvals and branch rules below.
 
-[Set up both environments](../README.md#set-up-an-environment) first. Then:
+[Set up both environments](environments.md) first. Then:
 
 1. Create the stack, which needs your repository's OIDC subject from GitHub, then give the workflows the roles' ARNs. If the account already has GitHub's OIDC provider, add `CreateOidcProvider=false` to the parameter overrides:
 

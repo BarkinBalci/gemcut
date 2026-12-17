@@ -15,7 +15,7 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 - Next.js project structure with the `src` folder: https://nextjs.org/docs/app/getting-started/project-structure
 - Amplify Gen 3 files: `amplify.jsonc`, `migrations/*.sql` (written by `aws amplifygen3 local init --type fullstack`)
 - Agent instructions: https://agents.md (this file; `CLAUDE.md` imports it)
-- Human guides: `README.md` (what it does, how it works, running locally, the steps of setting up an environment, CI and deployment) and the step-by-step guides it links to in `docs/`: `environments.md`, `local-development.md`, `continuous-deployment.md`
+- Human guides: `README.md` (features, how it works, quickstart, deploying in brief) and the guides it links to in `docs/`: `local-development.md`, `environments.md`, `continuous-deployment.md`
 - CloudFormation templates: `infra/`
 
 ## Infrastructure
@@ -50,7 +50,7 @@ npm run check
 
 ## Deploys
 
-`.github/workflows/cd.yml` deploys `production` on every push to `main` and `preview` from Run workflow, on any branch, one run per environment at a time. It runs the CI checks (`ci.yml`), then three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (`aws amplifygen3 deploy --env <environment>`: Amplify builds the app, as AWS's GitHub Actions guide recommends when CI doesn't test its own build). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. The README's "Continuous integration and deployment" section explains a run; `docs/continuous-deployment.md` has approvals and the one-time setup.
+`.github/workflows/cd.yml` deploys `production` on every push to `main` and `preview` from Run workflow, on any branch, one run per environment at a time. It runs the CI checks (`ci.yml`), then three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (`aws amplifygen3 deploy --env <environment>`: Amplify builds the app, as AWS's GitHub Actions guide recommends when CI doesn't test its own build). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. `docs/continuous-deployment.md` explains a run, approvals and the one-time setup.
 
 - The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment.
 - The deploy role holds only `amplifygen3` actions, for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.

@@ -1,6 +1,6 @@
 # Local development
 
-The README's [Run it locally](../README.md#run-it-locally) starts the app. Uploads and search need AWS: locally they use `preview`'s bucket, MediaConvert queue and Nova, with your own AWS sign-in, which needs permission to pass the MediaConvert role.
+The README's [Quickstart](../README.md#quickstart) starts the app. Postgres listens on `localhost:5432` as `amplify_admin`, database `amplify`; `aws amplifygen3 local db token --output text --query data.uri` prints its connection URL. Uploads and search need AWS: locally they use `preview`'s bucket, MediaConvert queue and Nova, with your own AWS sign-in, which needs permission to pass the MediaConvert role.
 
 Once `preview` is [set up](environments.md), write its bucket and queue into `.env.local`:
 
