@@ -25,7 +25,7 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 - `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), the role the environment runs as, in full role-permissions mode, and the `gemcut_<env>_media` and `gemcut_<env>_nova` integrations.
 - `infra/github.yaml` (stack `gemcut-github`, deployed once): GitHub's OIDC provider and the two roles the CD workflow assumes (see Deploys).
 - Every environment stack is deployed with `--tags project=gemcut environment=<env>`, which CloudFormation copies onto its resources; MediaConvert jobs carry the same two tags. `gemcut-github` carries `project=gemcut`.
-- Validate templates with `uvx cfn-lint infra/*.yaml`.
+- Validate templates with `npm run lint:infra`.
 
 ## Commands
 
@@ -40,17 +40,13 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests to `main`, on pushes to `main`, and when `cd.yml` calls it (`workflow_call`), one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Run the same checks before pushing:
+`.github/workflows/ci.yml` runs on pull requests to `main`, on pushes to `main`, and when `cd.yml` calls it (`workflow_call`), one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Each job runs the npm script of the same check (`lint`, `typecheck`, `build`, `audit`, `lint:infra`), so CI and local runs use the same commands. Run them all before pushing:
 
 ```bash
-npm run lint
-npx next typegen && npx tsc --noEmit
-npm run build
-npm audit --omit=dev --audit-level=high
-uvx cfn-lint infra/*.yaml
+npm run check
 ```
 
-- Add a new check as its own job, using a standard tool rather than custom scripts.
+- Add a new check as an npm script and its own CI job that runs it, using a standard tool rather than custom logic.
 - Pin every action to a full commit SHA with the version in a trailing comment, and keep each workflow's permissions read-only. Only jobs that sign in to AWS add `id-token: write`.
 
 ## Deploys

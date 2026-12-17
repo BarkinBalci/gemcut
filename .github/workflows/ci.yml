@@ -46,9 +46,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # tsc alone can't see PageProps and LayoutProps: Next.js generates them.
-      - run: npx next typegen
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
 
   build:
     name: Build
@@ -76,7 +74,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run audit
 
   cfn-lint:
     name: cfn-lint
@@ -86,7 +84,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: pipx run --spec cfn-lint==1.63.0 cfn-lint infra/*.yaml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: npm run lint:infra
 
   dependency-review:
     name: Dependency review

@@ -46,6 +46,7 @@ aws amplifygen3 local run
 
 - **Sign-in:** codes arrive in the email catcher at http://localhost:8025. Passkeys work on `localhost`.
 - **Uploads and search** use `preview`'s bucket and MediaConvert queue, with your own AWS sign-in. Once `preview` is [deployed](#deploying), write their names into `.env.local` with `npm run local:env`.
+- **Checks:** `npm run check` runs the same lint, type-check, build, audit and template checks as CI.
 - **Database:** Postgres listens on `localhost:5432` as `amplify_admin`, database `amplify`. `aws amplifygen3 local db token --output text --query data.uri` prints the connection URL for a database client.
 
 ## Deploying
