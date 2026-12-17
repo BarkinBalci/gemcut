@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Gemcut media bucket, MediaConvert queue and role, and Amplify environment role for one environment (stack gemcut-<EnvName>).
+Description: Gemcut media bucket, MediaConvert queue and role, Amplify environment role, and the bucket's and Nova's Amplify integrations for one environment (stack gemcut-<EnvName>).
 
 Parameters:
   EnvName:
@@ -242,11 +242,40 @@ Resources:
                   StringEquals:
                     iam:PassedToService: mediaconvert.amazonaws.com
 
+  MediaIntegration:
+    Type: AWS::AmplifyGen3::IntegrationConfiguration
+    Properties:
+      IntegrationName: !Sub "${AppName}_${EnvName}_media"
+      IntegrationTypeId: aws:s3:bucket
+      ResourceConfiguration:
+        S3:
+          BucketArn: !GetAtt MediaBucket.Arn
+
+  MediaIntegrationConnection:
+    Type: AWS::AmplifyGen3::IntegrationConnection
+    Properties:
+      IntegrationArn: !Ref MediaIntegration
+      EnvironmentArn: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}"
+
+  NovaIntegration:
+    Type: AWS::AmplifyGen3::IntegrationConfiguration
+    Properties:
+      IntegrationName: !Sub "${AppName}_${EnvName}_nova"
+      IntegrationTypeId: aws:bedrock:model
+      ResourceConfiguration:
+        Bedrock:
+          RegionName: !Ref AWS::Region
+          ModelId: amazon.nova-2-multimodal-embeddings-v1:0
+
+  NovaIntegrationConnection:
+    Type: AWS::AmplifyGen3::IntegrationConnection
+    Properties:
+      IntegrationArn: !Ref NovaIntegration
+      EnvironmentArn: !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/${EnvName}"
+
 Outputs:
   BucketName:
     Value: !Ref MediaBucket
-  BucketArn:
-    Value: !GetAtt MediaBucket.Arn
   EnvironmentRoleArn:
     Value: !GetAtt EnvironmentRole.Arn
   MediaConvertQueueArn:
