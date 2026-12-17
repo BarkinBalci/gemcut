@@ -103,14 +103,6 @@ jobs:
           node-version: 22
       # Before the AWS credentials exist, so install scripts never see them.
       - run: npm ci
-      # The runner image's AWS CLI can predate `aws amplifygen3`.
-      - name: Update the AWS CLI
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
-          unzip -q awscliv2.zip
-          sudo ./aws/install --update
-          aws --version
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
