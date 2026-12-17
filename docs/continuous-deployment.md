@@ -31,11 +31,13 @@ Continuous deployment needs three things the workflows can't make for themselves
 
 [Set up both environments](../README.md#set-up-an-environment) first. Then:
 
-1. Create the stack and the variables. `cd:stack` asks GitHub for your repository's OIDC subject. If the account already has GitHub's OIDC provider, run `npm run cd:stack -- CreateOidcProvider=false` instead.
+1. Create the stack, which needs your repository's OIDC subject from GitHub, then give the workflows the roles' ARNs. If the account already has GitHub's OIDC provider, add `CreateOidcProvider=false` to the parameter overrides:
 
    ```bash
-   npm run cd:stack
-   npm run cd:variables
+   github_repo=$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq '.sub_claim_prefix | ltrimstr("repo:")')
+   aws cloudformation deploy --template-file infra/github.yaml --stack-name gemcut-github --capabilities CAPABILITY_NAMED_IAM --tags project=gemcut --parameter-overrides GitHubRepo="$github_repo"
+   gh variable set AWS_DEPLOY_ROLE_ARN --body "$(aws cloudformation describe-stacks --stack-name gemcut-github --query "Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue" --output text)"
+   gh variable set AWS_CHANGE_SET_ROLE_ARN --body "$(aws cloudformation describe-stacks --stack-name gemcut-github --query "Stacks[0].Outputs[?OutputKey=='ChangeSetRoleArn'].OutputValue" --output text)"
    ```
 
 2. In the repository's **Settings → Environments**, create:

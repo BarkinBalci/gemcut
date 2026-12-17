@@ -64,9 +64,10 @@ A third stack, `gemcut-github` from `infra/github.yaml`, lets GitHub Actions dep
 - `src/lib/client/`: browser code for uploads, API calls and the waveform
 - `migrations/`: the Postgres schema, one SQL file per change
 - `infra/`: the CloudFormation templates
+- `docs/`: step-by-step guides the README links to
 - `.github/workflows/`: CI and deployment
 - `amplify.jsonc`: the Amplify app's environments, sign-in and build
-- `package.json`: every command in this README, as an npm script
+- `package.json`: the npm scripts, including the checks CI runs
 
 ## Prerequisites
 
@@ -90,34 +91,19 @@ aws amplifygen3 local run
 
 - **Sign-in:** codes arrive in the email catcher at http://localhost:8025. Passkeys work on `localhost`.
 - **Database:** Postgres listens on `localhost:5432` as `amplify_admin`, database `amplify`. `aws amplifygen3 local db token --output text --query data.uri` prints the connection URL for a database client.
-- **Uploads and search** need AWS. Locally they use `preview`'s bucket, MediaConvert queue and Nova, with your own AWS sign-in. Once `preview` is [set up](#set-up-an-environment), write the bucket and queue into `.env.local`:
-
-  ```bash
-  npm run local:env
-  ```
+- **Uploads and search** need AWS. Locally they use `preview`'s bucket, MediaConvert queue and Nova, with your own AWS sign-in, once `preview` is [set up](#set-up-an-environment) and `.env.local` names them: see [docs/local-development.md](docs/local-development.md).
 
 ## Set up an environment
 
-You set up each environment once, by hand, starting with `preview`: local uploads use it too. The npm scripts run plain `aws` commands, shown in full in `package.json`.
+You set up each environment once, by hand, starting with `preview`: local uploads use it too. [docs/environments.md](docs/environments.md) has the commands. Each step needs the one before it:
 
-```bash
-npm run app:create          # once, for both environments
-export GEMCUT_ENV=preview   # later: production
-npm run env:stack
-npm run env:role
-npm run env:mediaconvert
-npm run env:deploy
-```
+1. **Create the Amplify app** `gemcut`, with its `preview` and `production` environments, from `amplify.jsonc`.
+2. **Deploy the environment's stack**, `gemcut-<env>`, with your own AWS sign-in. Its integrations attach to the environment, so the app has to exist first.
+3. **Run the environment as the stack's role**, in full role-permissions mode.
+4. **Connect MediaConvert's custom integration**, which needs full mode.
+5. **Deploy.** Amplify builds the app, applies `migrations/` and prints the environment's URL.
 
-Each step needs the one before it:
-
-1. **`app:create`** creates the Amplify app `gemcut`, with its `preview` and `production` environments. Once the app exists, it stops with `App 'gemcut' already exists` and changes nothing.
-2. **`env:stack`** creates or updates the stack `gemcut-$GEMCUT_ENV` with your own sign-in. Its integrations attach to the environment, so the app has to exist first.
-3. **`env:role`** makes the environment run as the stack's role, in full role-permissions mode.
-4. **`env:mediaconvert`** connects MediaConvert's custom integration, which needs full mode. Run it only the first time.
-5. **`env:deploy`** uploads the code. Amplify builds it, applies `migrations/` and prints the environment's URL.
-
-Once [continuous deployment](#continuous-integration-and-deployment) is set up, GitHub Actions deploys instead of `env:deploy`, and changes to `infra/environment.yaml` reach the stack as change sets you execute.
+Once [continuous deployment](#continuous-integration-and-deployment) is set up, GitHub Actions deploys instead, and changes to `infra/environment.yaml` reach the stack as change sets you execute.
 
 ## Continuous integration and deployment
 

@@ -15,12 +15,12 @@ Standard layouts, so read the linked docs instead of a breakdown here:
 - Next.js project structure with the `src` folder: https://nextjs.org/docs/app/getting-started/project-structure
 - Amplify Gen 3 files: `amplify.jsonc`, `migrations/*.sql` (written by `aws amplifygen3 local init --type fullstack`)
 - Agent instructions: https://agents.md (this file; `CLAUDE.md` imports it)
-- Human guides: `README.md` (what it does, how it works, running locally, setting up an environment, CI and deployment) and, for detail it links to, `docs/` (`continuous-deployment.md`: approvals, GitHub's sign-in to AWS, the one-time setup)
+- Human guides: `README.md` (what it does, how it works, running locally, the steps of setting up an environment, CI and deployment) and the step-by-step guides it links to in `docs/`: `environments.md`, `local-development.md`, `continuous-deployment.md`
 - CloudFormation templates: `infra/`
 
 ## Infrastructure
 
-Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them. The environment stack also creates the bucket's `s3` and Nova's `bedrock` Amplify integrations and connects them to the environment (`AWS::AmplifyGen3::IntegrationConfiguration` and `IntegrationConnection`). MediaConvert stays a `custom` integration connected with the CLI (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`), because a custom integration needs the environment's full mode, which `env edit` sets after the stack has made its role. The README's "Set up an environment" section has the steps.
+Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova's async jobs need, so `infra/` creates them. The environment stack also creates the bucket's `s3` and Nova's `bedrock` Amplify integrations and connects them to the environment (`AWS::AmplifyGen3::IntegrationConfiguration` and `IntegrationConnection`). MediaConvert stays a `custom` integration connected with the CLI (`MEDIACONVERT_QUEUE_ARN`, `MEDIACONVERT_ROLE_ARN`), because a custom integration needs the environment's full mode, which `env edit` sets after the stack has made its role. `docs/environments.md` has the commands.
 
 - `infra/environment.yaml` (stacks `gemcut-preview` and `gemcut-production`): the environment's media bucket (original uploads expire after 7 days, once processing is long done), its MediaConvert queue and the role MediaConvert assumes (reads `uploads/`, writes `media/`), the role the environment runs as, in full role-permissions mode, and the `gemcut_<env>_media` and `gemcut_<env>_nova` integrations.
 - `infra/github.yaml` (stack `gemcut-github`, deployed once): GitHub's OIDC provider and the two roles the CD workflow assumes (see Deploys).
@@ -34,9 +34,8 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 - `npm run lint`: ESLint
 - `aws amplifygen3 local run`: the local backend (Postgres, sign-in, email catcher) plus the dev server; needs Docker
 - `aws amplifygen3 local migration create --description "..."`: a new schema migration
-- `npm run app:create`, then with `GEMCUT_ENV=preview|production`: `npm run env:stack`, `env:role`, `env:mediaconvert`, `env:deploy`: setting up an environment (README, Set up an environment)
-- `npm run local:env`: `.env.local` pointing local runs at `preview`'s bucket and MediaConvert queue
-- `npm run cd:stack`, `cd:variables`: the pipeline's one-time setup (`docs/continuous-deployment.md`)
+- `npm run check`: every CI check (`lint`, `typecheck`, `build`, `audit`, `lint:infra`)
+- One-time setup commands (an environment, `.env.local`, the pipeline) are plain commands in `docs/`, not npm scripts: npm scripts are for commands run often.
 
 ## CI
 
