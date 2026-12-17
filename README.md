@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml"><img src="https://github.com/BarkinBalci/gemcut/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/BarkinBalci/gemcut/actions/workflows/cd.yml"><img src="https://github.com/BarkinBalci/gemcut/actions/workflows/cd.yml/badge.svg?branch=main" alt="CD"></a>
 </p>
 
 Find the moment you want in your own videos, cut it out cleanly, and share it. Type what you're looking for, and Gemcut marks where it happens. Built with Next.js on AWS Amplify Gen 3.
@@ -121,11 +121,10 @@ Once [continuous deployment](#continuous-integration-and-deployment) is set up, 
 
 ## Continuous integration and deployment
 
-GitHub Actions checks every change and deploys to the two environments, with three workflows in `.github/workflows/`:
+GitHub Actions checks every change and deploys to the two environments, with two workflows in `.github/workflows/`:
 
 - **`ci.yml`** runs the checks, one job each: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests, Dependency review.
-- **`cd.yml`** picks the environment, runs `ci.yml`, then calls `deploy.yml`.
-- **`deploy.yml`** deploys one environment in three jobs: Create change set, Confirm change set executed and Deploy app.
+- **`cd.yml`** runs `ci.yml`, then deploys one environment in three jobs: Create change set, Confirm change set executed and Deploy app.
 
 ### How code reaches each environment
 
@@ -133,13 +132,13 @@ GitHub Actions checks every change and deploys to the two environments, with thr
 
 - **A pull request to `main`** runs the checks. Nothing is deployed.
 - **A push to `main`**, such as a merged pull request, runs the checks, then deploys `production`.
-- **Actions → CD → Run workflow** runs the checks, then deploys the branch you pick to `preview`, or `main` to `production` again. Only `main` can deploy `production`: a branch rule on its GitHub environment enforces it.
+- **Actions → CD → Run workflow** runs the checks, then deploys the branch you pick to `preview`.
 
 Runs for the same environment go one at a time: a new run waits for the one in progress.
 
 ### What a deploy does
 
-Once the checks pass, `deploy.yml` runs for the environment:
+Once the checks pass, `cd.yml` deploys the environment:
 
 1. **Create change set** compares `infra/environment.yaml` with the stack `gemcut-<env>` and leaves the difference as a CloudFormation change set. With no difference, the empty change set is deleted and the run goes straight to Deploy app.
 2. **Confirm change set executed** runs only when there are changes. It waits for you to execute the change set and approve the job: see [Approving infrastructure changes](docs/continuous-deployment.md#approving-infrastructure-changes).

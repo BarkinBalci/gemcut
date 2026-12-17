@@ -40,7 +40,7 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pull requests to `main`, on pushes to `main`, and when `cd.yml` calls it (`workflow_call`), one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Each job runs the npm script of the same check (`lint`, `typecheck`, `build`, `audit`, `lint:infra`), so CI and local runs use the same commands. Run them all before pushing:
+`.github/workflows/ci.yml` runs on pull requests to `main` and whenever `cd.yml` calls it (`workflow_call`), which covers every push to `main`; one job per check: Lint, Type-check, Build, npm audit, cfn-lint and, on pull requests only, Dependency review. Each job runs the npm script of the same check (`lint`, `typecheck`, `build`, `audit`, `lint:infra`), so CI and local runs use the same commands. Run them all before pushing:
 
 ```bash
 npm run check
@@ -51,7 +51,7 @@ npm run check
 
 ## Deploys
 
-`.github/workflows/cd.yml` runs the CI checks, then calls `deploy.yml` for an environment: `production` on every push to `main`, or the one picked in Run workflow (any branch for `preview`; GitHub lets only `main` deploy `production`), one run per environment at a time. `deploy.yml` takes the environment as its input and runs three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (a build in the runner, deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. The README's "Continuous integration and deployment" section explains a run; `docs/continuous-deployment.md` has approvals and the one-time setup.
+`.github/workflows/cd.yml` deploys `production` on every push to `main` and `preview` from Run workflow, on any branch, one run per environment at a time. It runs the CI checks (`ci.yml`), then three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (a build in the runner, deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. The README's "Continuous integration and deployment" section explains a run; `docs/continuous-deployment.md` has approvals and the one-time setup.
 
 - The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment.
 - The deploy role holds only the `amplifygen3` actions that `backend info`, `var download` and `deploy --prebuilt` call (and `env get` for the URL), for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.
