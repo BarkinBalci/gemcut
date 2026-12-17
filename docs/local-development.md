@@ -17,13 +17,10 @@ Sign-in codes arrive in the email catcher at http://localhost:8025. Passkeys wor
 
 ## Uploads
 
-Uploads go to the `preview` media bucket and its MediaConvert queue, so [deploy `preview`](environments.md) first, then point the app at them. Your own AWS sign-in starts the jobs, so it needs permission to pass the MediaConvert role:
+Uploads go to the `preview` media bucket and its MediaConvert queue, so [deploy `preview`](environments.md) first, then write their names into `.env.local`. Your own AWS sign-in starts the jobs, so it needs permission to pass the MediaConvert role:
 
 ```bash
-bucket=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text)
-queue_arn=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].Outputs[?OutputKey=='MediaConvertQueueArn'].OutputValue" --output text)
-mediaconvert_role_arn=$(aws cloudformation describe-stacks --stack-name gemcut-preview --query "Stacks[0].Outputs[?OutputKey=='MediaConvertRoleArn'].OutputValue" --output text)
-printf 'BUCKET_NAME=%s\nBUCKET_REGION=us-east-1\nMEDIACONVERT_QUEUE_ARN=%s\nMEDIACONVERT_ROLE_ARN=%s\n' "$bucket" "$queue_arn" "$mediaconvert_role_arn" > .env.local
+npm run local:env
 ```
 
 ## Database

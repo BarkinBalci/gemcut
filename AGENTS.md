@@ -34,6 +34,9 @@ Amplify Gen 3 doesn't create S3 buckets, MediaConvert resources or the role Nova
 - `npm run lint`: ESLint
 - `aws amplifygen3 local run`: the local backend (Postgres, sign-in, email catcher) plus the dev server; needs Docker
 - `aws amplifygen3 local migration create --description "..."`: a new schema migration
+- `npm run app:create`, then with `GEMCUT_ENV=preview|production`: `npm run env:stack`, `env:role`, `env:mediaconvert`, `env:deploy`: setting up an environment (`docs/environments.md`)
+- `npm run local:env`: `.env.local` pointing local runs at `preview`'s bucket and MediaConvert queue
+- `npm run cd:stack`, `cd:variables`: the pipeline's one-time setup (`docs/continuous-deployment.md`)
 
 ## CI
 

@@ -6,7 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "app:create": "aws amplifygen3 create --name gemcut",
+    "env:stack": "aws cloudformation deploy --template-file infra/environment.yaml --stack-name gemcut-${GEMCUT_ENV:?set GEMCUT_ENV to preview or production} --capabilities CAPABILITY_NAMED_IAM --tags project=gemcut environment=$GEMCUT_ENV --parameter-overrides EnvName=$GEMCUT_ENV",
+    "env:role": "aws amplifygen3 env edit --app gemcut --env ${GEMCUT_ENV:?set GEMCUT_ENV to preview or production} --role-permissions-mode full --role-arn \"$(aws cloudformation describe-stacks --stack-name gemcut-$GEMCUT_ENV --query \"Stacks[0].Outputs[?OutputKey=='EnvironmentRoleArn'].OutputValue\" --output text)\"",
+    "env:mediaconvert": "aws amplifygen3 integration connect custom --app gemcut --env ${GEMCUT_ENV:?set GEMCUT_ENV to preview or production} --name gemcut_${GEMCUT_ENV}_mediaconvert --arn \"$(aws cloudformation describe-stacks --stack-name gemcut-$GEMCUT_ENV --query \"Stacks[0].Outputs[?OutputKey=='MediaConvertQueueArn'].OutputValue\" --output text)\" --integ-env-var MEDIACONVERT_QUEUE_ARN=\"$(aws cloudformation describe-stacks --stack-name gemcut-$GEMCUT_ENV --query \"Stacks[0].Outputs[?OutputKey=='MediaConvertQueueArn'].OutputValue\" --output text)\" --integ-env-var MEDIACONVERT_ROLE_ARN=\"$(aws cloudformation describe-stacks --stack-name gemcut-$GEMCUT_ENV --query \"Stacks[0].Outputs[?OutputKey=='MediaConvertRoleArn'].OutputValue\" --output text)\"",
+    "env:deploy": "aws amplifygen3 deploy --env ${GEMCUT_ENV:?set GEMCUT_ENV to preview or production}",
+    "local:env": "printf 'BUCKET_NAME=%s\\nBUCKET_REGION=us-east-1\\nMEDIACONVERT_QUEUE_ARN=%s\\nMEDIACONVERT_ROLE_ARN=%s\\n' \"$(aws cloudformation describe-stacks --stack-name gemcut-preview --query \"Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue\" --output text)\" \"$(aws cloudformation describe-stacks --stack-name gemcut-preview --query \"Stacks[0].Outputs[?OutputKey=='MediaConvertQueueArn'].OutputValue\" --output text)\" \"$(aws cloudformation describe-stacks --stack-name gemcut-preview --query \"Stacks[0].Outputs[?OutputKey=='MediaConvertRoleArn'].OutputValue\" --output text)\" > .env.local",
+    "cd:stack": "aws cloudformation deploy --template-file infra/github.yaml --stack-name gemcut-github --capabilities CAPABILITY_NAMED_IAM --tags project=gemcut --parameter-overrides GitHubRepo=\"$(gh api repos/{owner}/{repo}/actions/oidc/customization/sub --jq '.sub_claim_prefix | ltrimstr(\"repo:\")')\"",
+    "cd:variables": "gh variable set AWS_DEPLOY_ROLE_ARN --body \"$(aws cloudformation describe-stacks --stack-name gemcut-github --query \"Stacks[0].Outputs[?OutputKey=='DeployRoleArn'].OutputValue\" --output text)\" && gh variable set AWS_CHANGE_SET_ROLE_ARN --body \"$(aws cloudformation describe-stacks --stack-name gemcut-github --query \"Stacks[0].Outputs[?OutputKey=='ChangeSetRoleArn'].OutputValue\" --output text)\""
   },
   "dependencies": {
     "@aws-amplifygen3/auth-js": "^1.0.0",
