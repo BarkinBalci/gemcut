@@ -19,7 +19,7 @@ No AWS keys are stored in GitHub. Each job that needs AWS gets short-lived crede
 - **The change-set role** creates, reads and deletes change sets on the two environment stacks. It has no `ExecuteChangeSet` and no IAM actions.
 - **The deploy role** has only the `aws amplifygen3` actions that Deploy app calls, on `preview` and `production`. It has no IAM actions either.
 
-Both roles trust only your repository's GitHub environments: `preview` and `production`, plus `preview-infra` and `production-infra` for the change-set role. That's why every job that signs in runs in one. Deploy app installs dependencies before it has credentials and builds with them removed, so dependency code never sees them.
+Both roles trust only your repository's GitHub environments: `preview` and `production`, plus `preview-infra` and `production-infra` for the change-set role. That's why every job that signs in runs in one.
 
 ## One-time setup
 

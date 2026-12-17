@@ -30,7 +30,7 @@ Resources:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
 
-  # The actions are the ones `backend info`, `var download`, `env get` and `deploy --prebuilt` call (AWS CLI 2.43),
+  # The amplifygen3 actions deploying calls (traced from AWS CLI 2.43),
   # scoped as in https://docs.aws.amazon.com/amplify/latest/userguide/security_iam_backend.html.
   # No amplifygen3:Connect: it is service_role and bypasses row level security, so the database lint
   # that deploy runs afterwards is skipped with a warning.
@@ -74,8 +74,6 @@ Resources:
                 Effect: Allow
                 Action:
                   - amplifygen3:CreateDeployment
-                  - amplifygen3:GetEnvironment
-                  - amplifygen3:ListEnvironmentVariables
                   - amplifygen3:ListBranches
                   - amplifygen3:ListAliases
                 Resource:
@@ -93,13 +91,9 @@ Resources:
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/alias/*"
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/alias/*"
-              # backend info reads the publishable key's value with GetApiKey.
               - Sid: BackendBranches
                 Effect: Allow
-                Action:
-                  - amplifygen3:GetBranch
-                  - amplifygen3:ListApiKeys
-                  - amplifygen3:GetApiKey
+                Action: amplifygen3:GetBranch
                 Resource:
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/preview/branch/*"
                   - !Sub "arn:${AWS::Partition}:amplifygen3:${AWS::Region}:${AWS::AccountId}:app/${AppName}/environment/production/branch/*"

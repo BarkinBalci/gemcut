@@ -128,7 +128,7 @@ Once the checks pass, `cd.yml` deploys the environment:
 
 1. **Create change set** compares `infra/environment.yaml` with the stack `gemcut-<env>` and leaves the difference as a CloudFormation change set. With no difference, the empty change set is deleted and the run goes straight to Deploy app.
 2. **Confirm change set executed** runs only when there are changes. It waits for you to execute the change set and approve the job: see [Approving infrastructure changes](docs/continuous-deployment.md#approving-infrastructure-changes).
-3. **Deploy app** builds the app in the runner, with the environment's backend URL and publishable key built into the browser code, and uploads the build with `aws amplifygen3 deploy --prebuilt`. Amplify applies new migrations and starts serving it. The deploy shows up under the repository's **Deployments**, with the environment's URL.
+3. **Deploy app** runs `aws amplifygen3 deploy`, as AWS recommends when the pipeline doesn't need to test a build of its own: Amplify builds the app with the environment's variables, applies new migrations and starts serving it. Builds count toward the Amplify plan's compute; the free Basic plan has 5 vCPU-hours a month, shared with the app's server code. The deploy shows up under the repository's **Deployments**.
 
 Infrastructure comes first, so new code never runs before the resources it needs exist.
 

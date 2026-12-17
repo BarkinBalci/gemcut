@@ -13,7 +13,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NEXT_TELEMETRY_DISABLED: 1
   ENVIRONMENT: ${{ github.event_name == 'push' && 'production' || 'preview' }}
   STACK: gemcut-${{ github.event_name == 'push' && 'production' || 'preview' }}
 
@@ -93,9 +92,7 @@ jobs:
       && (needs.change-set-executed.result == 'success' || needs.change-set-executed.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
-      url: ${{ steps.url.outputs.url }}
+    environment: ${{ github.event_name == 'push' && 'production' || 'preview' }}
     permissions:
       contents: read
       id-token: write
@@ -103,31 +100,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      # Before the AWS credentials exist, so install scripts never see them.
-      - name: Install dependencies
-        run: npm ci
       - name: Sign in to AWS with the deploy role
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
-      - name: Download the environment's variables
-        run: aws amplifygen3 var download --env "$ENVIRONMENT"
-      - name: Read the backend's URL and publishable key
-        run: |
-          url=$(aws amplifygen3 backend info --env "$ENVIRONMENT" --query BackendUrl --output text)
-          key=$(aws amplifygen3 backend info --env "$ENVIRONMENT" --query PublishableKey --output text)
-          test "$url" != None
-          test "$key" != None
-          printf 'AMPLIFY_BACKEND_URL=%s\nAMPLIFY_BACKEND_PUBLISHABLE_KEY=%s\n' "$url" "$key" >> "$GITHUB_ENV"
-      # The build runs every dependency's code, so it gets no AWS credentials.
-      - name: Build with Amplify's Next.js adapter
-        run: env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN npx @aws-amplifygen3/adapter-nextjs
-      - name: Upload the build to the environment
-        run: aws amplifygen3 deploy --env "$ENVIRONMENT" --prebuilt
-      - name: Read the environment's URL
-        id: url
-        run: echo "url=$(aws amplifygen3 env get --env "$ENVIRONMENT" --query Url --output text)" >> "$GITHUB_OUTPUT"
+      - name: Deploy, with Amplify building the app
+        run: aws amplifygen3 deploy --env "$ENVIRONMENT"

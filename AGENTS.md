@@ -50,12 +50,11 @@ npm run check
 
 ## Deploys
 
-`.github/workflows/cd.yml` deploys `production` on every push to `main` and `preview` from Run workflow, on any branch, one run per environment at a time. It runs the CI checks (`ci.yml`), then three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (a build in the runner, deployed with `aws amplifygen3 deploy --prebuilt --env <environment>`). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. The README's "Continuous integration and deployment" section explains a run; `docs/continuous-deployment.md` has approvals and the one-time setup.
+`.github/workflows/cd.yml` deploys `production` on every push to `main` and `preview` from Run workflow, on any branch, one run per environment at a time. It runs the CI checks (`ci.yml`), then three jobs: **Create change set** (a CloudFormation change set for `gemcut-<environment>`; an empty one is deleted), **Confirm change set executed** (only when there are changes, in the `<environment>-infra` GitHub environment) and **Deploy app** (`aws amplifygen3 deploy --env <environment>`: Amplify builds the app, as AWS's GitHub Actions guide recommends when CI doesn't test its own build). Only Deploy app is a GitHub deployment; the other two use their environments with `deployment: false`. The README's "Continuous integration and deployment" section explains a run; `docs/continuous-deployment.md` has approvals and the one-time setup.
 
 - The runner signs in through GitHub's OIDC provider to two roles from `infra/github.yaml`, whose ARNs are the repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_CHANGE_SET_ROLE_ARN`. Neither has IAM actions or `cloudformation:ExecuteChangeSet`: a person executes infrastructure changes in AWS, then approves the `<environment>-infra` GitHub environment.
-- The deploy role holds only the `amplifygen3` actions that `backend info`, `var download` and `deploy --prebuilt` call (and `env get` for the URL), for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.
-- The build inlines the environment's backend URL and publishable key (`next.config.ts` `env`), read with `aws amplifygen3 backend info`.
-- `npm ci` runs before the AWS credentials exist, and the build runs with them removed: dependency code never sees them.
+- The deploy role holds only `amplifygen3` actions, for `preview` and `production`. A new Amplify command in the workflow needs its actions added there.
+- Amplify's builds count toward the plan's compute (Basic: 5 vCPU-hours a month, shared with the app's server code).
 
 ## Rules
 
