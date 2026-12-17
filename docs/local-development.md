@@ -1,6 +1,6 @@
 # Local development
 
-The [README's prerequisites](../README.md#prerequisites) cover everything here.
+The [README's prerequisites](../README.md#getting-started) cover everything here.
 
 ## Start
 

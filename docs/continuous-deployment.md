@@ -4,7 +4,7 @@ GitHub Actions deploys `production` on every push to `main`. **Actions â†’ CD â†
 
 ## Before you start
 
-- The [README's prerequisites](../README.md#prerequisites), and the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login` as a repository admin.
+- The [README's prerequisites](../README.md#getting-started), and the [GitHub CLI](https://cli.github.com/), signed in with `gh auth login` as a repository admin.
 - [Both environments set up](environments.md) once by hand, with `env=preview` and `env=production`.
 
 ## One-time setup
